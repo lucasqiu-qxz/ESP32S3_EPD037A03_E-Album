@@ -55,9 +55,9 @@ void weatherTask(void *destination) {
   }
 }
 
-Calendar currentCalendar(const Weather &weather) {
+Calendar currentCalendar(const Weather &weather, uint32_t epoch) {
   Calendar model;
-  const time_t now = time(nullptr);
+  const time_t now = epoch;
   struct tm t{};
   if (now >= 1704067200 && localtime_r(&now, &t)) {
     model.year = t.tm_year + 1900;

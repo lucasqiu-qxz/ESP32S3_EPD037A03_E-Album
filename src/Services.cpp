@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <Preferences.h>
 #include <esp_http_server.h>
 #include <sys/time.h>
 #include "Services.h"
@@ -12,7 +13,9 @@ namespace album {
 void weatherTask(void *destination);
 namespace {
 struct Request { Action action; int slot; };
-QueueHandle_t requests, readings;
+QueueHandle_t requests, readings, settings;
+Preferences prefs;
+uint16_t webMinutes;
 const Photos *storage;
 char key[17];
 char apPassword[17];
@@ -37,6 +40,31 @@ bool authorized(httpd_req_t *req) {
          strcmp(header, key) == 0;
 }
 
+// Only the HTTP task accesses webMinutes after startup. Pass the latest
+// saved interval to the display loop without triggering a refresh.
+esp_err_t optionsHandler(httpd_req_t *req) {
+  if (!authorized(req)) return reject(req, "Invalid key", HTTPD_403_FORBIDDEN);
+  if (req->method == HTTP_POST) {
+    char interval[5];
+    if (httpd_req_get_hdr_value_str(req, "X-Minutes", interval, sizeof interval) != ESP_OK ||
+        !*interval || strspn(interval, "0123456789") != strlen(interval) ||
+        atoi(interval) > 1440)
+      return reject(req, "Invalid refresh settings");
+    const uint16_t minutes = atoi(interval);
+    if (webMinutes != minutes) {
+      if (!settings || prefs.putUShort("minutes", minutes) != sizeof minutes)
+        return reject(req, "Cannot save settings", HTTPD_500_INTERNAL_SERVER_ERROR);
+      webMinutes = minutes;
+      xQueueOverwrite(settings, &webMinutes);
+    }
+  }
+  char json[24];
+  snprintf(json, sizeof json, "{\"minutes\":%u}", webMinutes);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_sendstr(req, json);
+}
+
 esp_err_t enqueue(httpd_req_t *req, Action action, int slot = 0) {
   Request change{action, slot};
   if (!xQueueSend(requests, &change, pdMS_TO_TICKS(200)))
@@ -52,8 +80,11 @@ esp_err_t control(httpd_req_t *req) {
   if (!strcmp(cmd,"next")) return enqueue(req, Action::Next);
   if (!strcmp(cmd,"prev")) return enqueue(req, Action::Previous);
   if (!strcmp(cmd,"photo")) return enqueue(req, Action::Photo);
-  if (!strcmp(cmd,"calendar")) return enqueue(req, Action::Calendar);
-  if (!strcmp(cmd,"sync")) {
+  const bool calendar = !strcmp(cmd,"calendar");
+  if (calendar && time(nullptr) >= 1704067200) return enqueue(req, Action::Calendar);
+  // The phone already includes its time. On a cold start, use it before
+  // drawing the first calendar so a placeholder never needs a second flash.
+  if (calendar || !strcmp(cmd,"sync")) {
     char stamp[12];
     if (httpd_req_get_hdr_value_str(req, "X-Time", stamp, sizeof stamp) != ESP_OK)
       return reject(req, "Missing time");
@@ -101,6 +132,8 @@ void startServer() {
   }
   const httpd_uri_t routes[] = {
     {"/", HTTP_GET, indexPage, nullptr},
+    {"/settings", HTTP_GET, optionsHandler, nullptr},
+    {"/settings", HTTP_POST, optionsHandler, nullptr},
     {"/photo", HTTP_POST, upload, nullptr},
     {"/control", HTTP_POST, control, nullptr}
   };
@@ -119,7 +152,15 @@ void printAccess() {
   Serial.printf("Album http://%s/#%s\n", ip.toString().c_str(), key);
 }
 
-void startServices(const Photos &photos) {
+void startServices(const Photos &photos, uint16_t &calendarMinutes) {
+  static_assert(config::CalendarMinutes <= 1440, "Bad interval");
+  webMinutes = config::CalendarMinutes;
+  settings = xQueueCreate(1, sizeof(webMinutes));
+  if (prefs.begin("ealbum", false) && prefs.isKey("minutes")) {
+    const uint16_t saved = prefs.getUShort("minutes", webMinutes);
+    if (saved <= 1440) webMinutes = saved;
+  }
+  calendarMinutes = webMinutes;
   storage = &photos;
   requests = xQueueCreate(10, sizeof(Request));
   readings = xQueueCreate(1, sizeof(Weather));
@@ -155,20 +196,14 @@ void pollServices(Album &app, Photos &photos, Weather &weather) {
       retry = millis();
     }
   }
+  if (settings) xQueueReceive(settings, &app.calendarMinutes, 0);
   Request request;
   while (requests && xQueueReceive(requests, &request, 0)) {
     if (request.slot) photos.scan(app, request.slot);
     else app.apply(request.action);
   }
-  Weather update;
-  if (readings && xQueueReceive(readings, &update, 0)) {
-    const bool changed = update.temperature != weather.temperature || update.code != weather.code;
-    weather = update;
-    if (changed && app.page == Page::Calendar) app.dirty = true;
-  }
-  if (weather.code >= 0 && !weather.valid(millis())) {
-    weather = Weather();
-    if (app.page == Page::Calendar) app.dirty = true;
-  }
+  // Weather is sampled with the next complete calendar, never a separate flash.
+  if (readings) xQueueReceive(readings, &weather, 0);
+  if (weather.code >= 0 && !weather.valid(millis())) weather = Weather();
 }
 }  // namespace album

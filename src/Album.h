@@ -12,11 +12,24 @@ bool validPixels(const uint8_t *data, size_t length);
 enum class Page { Photo, Calendar, Bars };
 enum class Action { None, Next, Previous, Calendar, Photo, Bars, Reload };
 
+// Clock and weather changes never queue a second frame during an update.
+// The hold interval starts when the panel returns to idle, including on wrap.
+struct CalendarSchedule {
+  static constexpr uint32_t HoldMs = 45000;
+  uint32_t displayedMinute = 0, finishedMs = 0;
+  bool pending = false;
+  void started(uint32_t target);
+  void finished(uint32_t now);
+  bool due(uint32_t now, uint32_t target, unsigned minutes, uint32_t frameMs) const;
+};
+
 struct Album {
   Page page = Page::Photo;
   int index = 0;
   int count = 2;  // Built-in posters until the first photo is imported.
   bool dirty = true;
+  uint16_t calendarMinutes = 0;  // Loaded from configuration or NVS at startup.
+  CalendarSchedule calendar;
   void apply(Action action);
 };
 

@@ -16,6 +16,16 @@ button,select,input,.pick{border:1px solid #bbc9c1;padding:10px 12px;border-radi
 button:disabled{opacity:.48;cursor:default}button:active,.pick:active{transform:scale(.98)}
 .row{display:flex;align-items:center;gap:9px;margin:10px 0}.row>*{flex:1;min-width:0}
 .primary,.pick{color:#fff;background:#145a46;border-color:#145a46;text-align:center;display:block}
+[hidden]{display:none!important}
+#views{display:flex;max-width:325px;margin:14px auto 4px;gap:3px;background:#e2e9e3;border-radius:12px;padding:4px}
+#views button{flex:1;padding:6px 0;min-height:36px;background:none;border:0;font-size:14px}
+#views [aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #16382e1c;font-weight:600}
+#viewNote{display:block;text-align:center;margin-top:6px}
+details{margin-top:15px;background:#eaf0e9;border-radius:12px;padding:9px 12px}
+summary{cursor:pointer;font-weight:600}
+details label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+details select{max-width:65%;width:168px}
+details button{width:100%}#feedback{display:block;margin-top:6px}
 hr{margin:22px 0;border:0;border-top:1px solid #cbd3ca}output{display:block;min-height:48px;color:#a5442a;margin-top:12px}
 footer{text-align:center;font-size:12px;margin:16px 0}a{color:inherit}
 @media(max-width:600px){main{max-width:440px;padding-top:14px}section{display:block;margin-top:14px}
@@ -25,6 +35,12 @@ canvas{width:min(78%,28vh);margin:auto}figcaption{margin:9px 0 14px}hr{margin:14
 <header><div><h1>纸上相册</h1><span>E-ALBUM · 480 × 720</span></div><div id="dots"></div></header>
 <section>
 <div><canvas id="paper" width="480" height="720"></canvas>
+<div id="views" role="group" aria-label="切换照片预览" hidden>
+<button data-view="original" aria-pressed="true">原图</button>
+<button data-view="paper" aria-pressed="false">墨水屏模拟</button>
+<button data-view="pixels" aria-pressed="false">六色像素</button>
+</div>
+<small id="viewNote" hidden></small>
 <figcaption id="hint">在预览区左右滑动换图，上滑看日历，下滑回相册</figcaption></div>
 <div>
 <div id="remote">
@@ -32,6 +48,12 @@ canvas{width:min(78%,28vh);margin:auto}figcaption{margin:9px 0 14px}hr{margin:14
 <div class="row"><input id="key" type="password" placeholder="串口链接 # 后的访问码" autocomplete="off" aria-label="设备访问码"></div>
 <div class="row"><button data-cmd="prev">← 上一张</button><button data-cmd="next">下一张 →</button></div>
 <div class="row"><button data-cmd="photo">相册</button><button data-cmd="calendar">日历</button><button data-cmd="sync">校时</button></div>
+<details id="settings"><summary>刷新设置</summary>
+<label>日历更新<select id="minutes" disabled><option value="5">每 5 分钟</option><option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="1">每分钟（约 75 秒）</option><option value="0">仅手动</option></select></label>
+<small>整屏刷新约 30 秒。下次自动更新前至少留出 45 秒阅读。选“仅手动”后，点“日历”即可更新。</small>
+<button class="primary" id="apply" disabled>保存设置</button>
+<small id="feedback" role="status"></small>
+</details>
 <hr>
 </div>
 <h2>准备照片</h2>
@@ -44,7 +66,7 @@ canvas{width:min(78%,28vh);margin:auto}figcaption{margin:9px 0 14px}hr{margin:14
 <output id="status" role="status"></output>
 </div>
 </section>
-<footer>六色近似预览 · 实际颜色以屏幕为准　天气数据由 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> 提供</footer>
+<footer>预览切换不改变发送的照片 · 天气数据由 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> 提供</footer>
 </main>
 <script>
 'use strict';
@@ -55,6 +77,7 @@ const inks = [[0,0,0],[255,255,255],[255,230,0],[225,36,24],[24,72,175],[22,146,
 const codes = [0,1,2,3,5,6];
 const W=480, H=720;
 let picture=null, packed=null, start=null;
+let original=null, pixels=null, simulation=null, view='original';
 for (const rgb of inks) {
   const dot = document.createElement('i');
   dot.style.background='rgb('+rgb.join(',')+')';
@@ -101,18 +124,54 @@ function convert(rgba,dither) {
   }
   return bytes;
 }
+// A separate display palette and light optical blending suppress moiré when
+// reducing the dithered frame to phone size. Never feed this back to convert().
+function paperPreview(bytes,blend) {
+  const palette=[[39,37,46],[236,237,227],[224,185,56],[178,37,39],null,[46,88,163],[48,112,78]];
+  const image=ctx.createImageData(W,H), out=image.data;
+  for(let n=0;n<W*H;n++) {
+    const c=palette[(bytes[n>>1]>>((n&1)?0:4))&15];
+    out[4*n]=c[0];out[4*n+1]=c[1];out[4*n+2]=c[2];out[4*n+3]=255;
+  }
+  if(!blend) return image;
+  const row=new Uint8ClampedArray(out.length);
+  for(let i=0;i<out.length;i++) {
+    const x=(i>>2)%W;
+    row[i]=(out[x?i-4:i]+2*out[i]+out[x<W-1?i+4:i])/4;
+  }
+  const stride=4*W;
+  for(let i=0;i<out.length;i++)
+    out[i]=(row[i<stride?i:i-stride]+2*row[i]+row[i+stride<out.length?i+stride:i])/4;
+  return image;
+}
+function showPreview(mode) {
+  if(!packed) return;
+  view=mode;
+  if(view==='paper'&&!simulation) simulation=paperPreview(packed,$('mode').value==='dither');
+  ctx.putImageData(view==='original'?original:view==='paper'?simulation:pixels,0,0);
+  for(const btn of $('views').children) btn.setAttribute('aria-pressed',String(btn.dataset.view===view));
+  $('views').hidden=$('viewNote').hidden=false;
+  $('viewNote').textContent={
+    original:'原图色彩 · 已按屏幕比例排版',
+    paper:'近似纸面观感 · 实际颜色受光线影响',
+    pixels:'发送文件的六色像素 · 放大可见抖动点'
+  }[view];
+}
+for(const btn of $('views').children) btn.onclick=()=>showPreview(btn.dataset.view);
 function render() {
   if(!picture) return;
   const scale=($('fit').value==='cover'?Math.max:Math.min)(W/picture.width,H/picture.height);
   const w=picture.width*scale, h=picture.height*scale;
   ctx.fillStyle='white';ctx.fillRect(0,0,W,H);
   ctx.drawImage(picture,(W-w)/2,(H-h)/2,w,h);
-  const bitmap=ctx.getImageData(0,0,W,H);
-  packed=convert(bitmap.data,$('mode').value==='dither');
-  ctx.putImageData(bitmap,0,0);
+  original=ctx.getImageData(0,0,W,H);
+  pixels=new ImageData(original.data.slice(),W,H);
+  packed=convert(pixels.data,$('mode').value==='dither');
+  simulation=null;
+  showPreview(view);
   $('save').disabled=false;
   if(!offline) $('send').disabled=false;
-  $('status').textContent='六色预览已就绪，172800 字节';
+  $('status').textContent='已生成 480 × 720 六色文件';
 }
 $('fit').onchange=$('mode').onchange=render;
 $('file').onchange=async()=>{
@@ -121,7 +180,7 @@ $('file').onchange=async()=>{
   const url=URL.createObjectURL(file);
   try {
     const img=new Image();img.src=url;
-    await img.decode();picture=img;render();
+    await img.decode();picture=img;view='original';render();
   } catch { $('status').textContent='读取失败，请选择 JPG 或 PNG。'; }
   finally { URL.revokeObjectURL(url); }
 };
@@ -147,11 +206,37 @@ async function post(action,photo) {
       headers:{'X-Album-Key':$('key').value.trim(),'X-Action':action,'X-Slot':n,'X-Time':Math.floor(Date.now()/1000)}
     });
     if(!result.ok) throw Error(result.status===403?'访问码无效，请查看串口的新链接。':await result.text());
-    $('status').textContent=photo?'已保存 '+n+'，等待墨水屏刷新。':'已接收操作，墨水屏全刷需要一些时间。';
+    $('status').textContent=photo?'已保存 '+n+'，整屏刷新约需 30 秒。':'已接收操作。画面有变化时，整屏刷新约需 30 秒。';
     if(photo&&Number(n)<50) $('slot').value=Number(n)+1;
   } catch(e) { $('status').textContent='发送失败 · '+e.message; }
 }
-if(!offline) $('send').onclick=()=>post('upload',packed);
+async function settings(save) {
+  const key=$('key').value.trim();
+  const headers={'X-Album-Key':key};
+  if(save) headers['X-Minutes']=$('minutes').value;
+  $('apply').disabled=$('minutes').disabled=true;
+  $('feedback').textContent=save?'正在保存…':'正在读取…';
+  try {
+    const response=await fetch('/settings',{method:save?'POST':'GET',headers});
+    if(!response.ok) throw Error(response.status===403?'请填写有效访问码。':'操作失败，请重试。');
+    const result=await response.json();
+    const choice=String(result.minutes);
+    if(!Array.from($('minutes').options).some(o=>o.value===choice))
+      $('minutes').add(new Option('每 '+choice+' 分钟',choice));
+    $('minutes').value=choice;
+    $('feedback').textContent=save?'已保存，重启后仍生效。':'';
+    $('apply').disabled=$('minutes').disabled=false;
+  } catch (e) {
+    $('feedback').textContent=e.message;
+    if(save) $('apply').disabled=$('minutes').disabled=false;
+  }
+}
+if(!offline) {
+  $('send').onclick=()=>post('upload',packed);
+  $('settings').ontoggle=()=>{if($('settings').open) settings(false);};
+  $('key').onchange=()=>{if($('settings').open) settings(false);};
+  $('apply').onclick=()=>settings(true);
+}
 document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>post(b.dataset.cmd));
 canvas.onpointerdown=e=>{
   if(!e.isPrimary) { start=null;return; }
