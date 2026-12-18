@@ -1,9 +1,13 @@
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include "Photos.h"
 
 namespace album {
 namespace {
+Preferences displayState;
+bool canRemember = false;
+
 String filename(int slot) {
   char path[12];
   snprintf(path, sizeof path, "/%02d.e6", slot);
@@ -12,9 +16,24 @@ String filename(int slot) {
 }  // namespace
 
 void Photos::begin(Album &album) {
+  canRemember = displayState.begin("album-screen", false);
+  if (canRemember && displayState.isKey("photo"))
+    retained = displayState.getULong64("photo", 0);
   mounted = LittleFS.begin(false);
   if (!mounted) Serial.println("LittleFS unavailable. See doc/FLASH.md (uploadfs).");
-  else scan(album, 0);
+  else scan(album, int(retained >> 32));
+}
+
+// The loop owns this record. No writes on unchanged boots or calendar ticks.
+void Photos::remember(uint64_t value) {
+  if (retained == value || !canRemember) return;
+  if (displayState.putULong64("photo", value) != sizeof value) {
+    Serial.println("Cannot update screen record. Check NVS, send r to force refresh.");
+    canRemember = false;
+    retained = 0;
+    return;
+  }
+  retained = value;
 }
 
 int Photos::list(uint8_t *out) const {

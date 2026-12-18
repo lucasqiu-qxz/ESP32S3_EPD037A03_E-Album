@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <esp_crc.h>
 #include <sys/time.h>
 #include "Album.h"
 #include "Panel.h"
@@ -14,16 +15,22 @@ Panel panel;
 Photos photos;
 Weather weather;
 uint8_t *frame, *scratch;
-uint32_t startMs, frameMs = 30000;
+uint32_t startMs, frameMs = 0;
 uint32_t refreshes = 0;
 bool validFrame = false;
+bool updating = false, resumed = false;
+uint64_t submittedPhoto = 0;
 bool retry = false;
+
+uint32_t expectedFrameMs() {
+  return frameMs ? frameMs : 29500;
+}
 
 uint32_t targetTime() {
   const time_t now = time(nullptr);
   if (now < 1704067200) return 0;
   // Display the minute expected at the end of this panel's measured update.
-  return uint32_t(now) + (frameMs + 500) / 1000;
+  return uint32_t(now) + (expectedFrameMs() + 500) / 1000;
 }
 
 void status() {
@@ -41,6 +48,7 @@ void status() {
                 (unsigned long)pins::SpiHz, (unsigned long)panel.transferMs());
   Serial.printf("frames=%lu calendar_min=%u frame_ms=%lu\n",
                 (unsigned long)refreshes, app.calendarMinutes, (unsigned long)frameMs);
+  Serial.printf("retained_boot=%d\n", resumed);
   Serial.printf("clock=%04d-%02d-%02d %02d:%02d weather=%d", now.year, now.month,
                 now.day, now.hour, now.minute, now.weather.code);
   if (now.weather.code >= 0) Serial.printf(" temp=%dC", now.weather.temperature);
@@ -84,20 +92,36 @@ void commands() {
 
 void render(uint32_t target) {
   Renderer renderer(scratch);
+  bool loaded = false;
   if (app.page == Page::Bars) renderer.bars();
   else {
-    if (!photos.read(app.index, scratch)) renderer.poster(app.index);
+    loaded = photos.read(app.index, scratch);
+    if (!loaded) renderer.poster(app.index);
     if (app.page == Page::Calendar) renderer.calendar(currentCalendar(weather, target));
   }
   if (config::Rotate180) renderer.rotate180();
   app.dirty = false;
+  const uint64_t photo = loaded && app.page == Page::Photo
+      ? (uint64_t(photos.slots[app.index]) << 32) | esp_crc32_le(0, scratch, FrameBytes)
+      : 0;
   if (!retry && validFrame && !memcmp(frame, scratch, FrameBytes)) {
+    photos.remember(photo);
     if (app.page == Page::Calendar) app.calendar.displayedMinute = target / 60;
     return;
   }
   uint8_t *previous = frame;
   frame = scratch;
   scratch = previous;
+  if (!retry && !refreshes && !validFrame && photo && photo == photos.retained) {
+    validFrame = resumed = true;
+    Serial.println("Photo retained on EPD. No refresh needed. Send r to force redraw.");
+    return;
+  }
+  // Invalidate first. A reboot during the waveform must redraw, even if
+  // another command changes the selected slot while the panel is busy.
+  photos.remember(0);
+  submittedPhoto = photo;
+  updating = true;
   validFrame = false;
   retry = false;
   if (app.page == Page::Calendar) app.calendar.started(target);
@@ -131,12 +155,14 @@ void setup() {
 
 void loop() {
   panel.tick();
-  if (panel.ready() && !validFrame && refreshes) {
-    validFrame = true;
+  if (panel.ready() && updating) {
+    updating = false;
+    validFrame = panel.sawBusy();
     const uint32_t now = millis();
     if (app.calendar.pending) app.calendar.finished(now);
     if (panel.sawBusy()) {
       frameMs = now - startMs;
+      photos.remember(submittedPhoto);
       Serial.printf("Frame complete in %lu ms\n", (unsigned long)frameMs);
     }
   }
@@ -146,7 +172,7 @@ void loop() {
   if (panel.ready() || (panel.failed() && retry)) {
     if (app.page == Page::Calendar) {
       const uint32_t target = targetTime();
-      if (app.dirty || app.calendar.due(millis(), target, app.calendarMinutes, frameMs))
+      if (app.dirty || app.calendar.due(millis(), target, app.calendarMinutes, expectedFrameMs()))
         render(target);
     } else if (app.readyToDraw(millis())) render(0);
   }

@@ -107,7 +107,9 @@ $python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 
 `panel=idle` 表示传输和等待已结束。`refresh_busy=1` 表示本帧收到刷新忙信号，`refresh_ms` 为该阶段的毫秒数。控制器在刷新后进入休眠，此时仅看 `busy_pin` 不能判断是否刷新成功。`uptime_ms` 用于判断板子有没有重新启动。
 
-`frames` 记录本次启动后发起的整刷次数。`frame_ms` 是最近一次检测到 BUSY 的整帧耗时，含传输和控制器等待，首次测量前使用 30000 毫秒估计值。`calendar_min` 为当前日历间隔，0 表示仅手动。串口 `clock` 为设备当前时间，屏上显示的是本轮完成时的估计时间。
+`frames` 记录本次启动后发起的整刷次数。`frame_ms` 是最近一次检测到 BUSY 的整帧耗时，含传输和控制器等待，尚无测量时为 0。日历内部在首次测量前按 29.5 秒估计。`calendar_min` 为当前日历间隔，0 表示仅手动。串口 `clock` 为设备当前时间，屏上显示的是本轮完成时的估计时间。
+
+`retained_boot=1` 表示本次启动沿用了屏上的照片。刚启动时若同时看到 `frames=0`、`frame_ms=0`、`refresh_busy=0`，说明没有执行整刷。使用新固件完整显示一张已上传的照片后，等 `panel=idle` 再复位。以 02 号照片为例，复位后执行 `& $python test/retained.py COM8 2` 验证零整刷启动。详细原理见[重启时保留画面](ALBUM.md#重启时保留画面)。
 
 ### 整刷计时
 
@@ -120,7 +122,7 @@ $python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 
 驱动重排并写完 172800 字节后只发一次 `0x12`，没有先刷一张空白图。显色时屏幕内部可能多次变色，需等 BUSY 释放后才能关电或开始下一帧。不同温度、屏幕批次的耗时会变化。参考[同型号的 SPI 调试说明](https://lingflux.com/en/experiments/esp32/esp32-epd037a02-jd7601-hello-agenda-photo/)和[合宙 JD7601 波形说明](https://docs.openluat.com/osapi/core/epd/)。
 
-若只想显示指定照片，请用[直接显示](ALBUM.md#直接显示指定照片)跳过其他编号。串口发 `r` 会强制整刷，即使画面相同也会执行。
+若只想显示指定照片，请用[直接显示](ALBUM.md#直接显示指定照片)跳过其他编号。串口发 `r` 会强制整刷，即使画面相同也会执行。对照数据见[整刷实测报告](REFRESH.md)。
 
 ## 首次验收顺序
 
