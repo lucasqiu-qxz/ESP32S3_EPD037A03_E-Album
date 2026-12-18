@@ -1,6 +1,6 @@
 # 构建、烧录与排查
 
-**当前验证范围为电脑端编译和模拟测试。尚未给开发板上电、烧录或验证显色。** 先看[八线接法](WIRING.md)，后续调试先用普通版。
+已通过原生 USB 对 ESP32-S3 N16R8 实物烧录，确认 16 MB Flash、8 MB PSRAM、LittleFS 挂载和 JD7601 刷新信号。实物已显示完整竖幅日景，接头朝右。整刷阶段约 29 秒，另需传输时间。先按[八线接法](WIRING.md)确认接口。
 
 ## 环境
 
@@ -11,14 +11,19 @@
 ```powershell
 $pio = "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
 & $pio --version
-& $pio run -e album
-& $pio run -e album -t buildfs
+& $pio run -e album-usb
+& $pio run -e album-usb -t buildfs
 ```
 
-以上只构建文件，不访问串口。普通固件支持手机和串口，外接 FT62xx 后在所有命令中将 `album` 改为 `album-touch`。两个环境可一起编译。
+以上只构建文件，不访问串口。根据实际连接选择环境，后续命令统一替换为同一个环境。普通固件已支持手机和串口。
+
+| Type-C 口（元件面朝自己） | 标准版 | 外接 FT62xx |
+| --- | --- | --- |
+| 左侧 USB，原生 USB-Serial/JTAG，VID:PID 为 303A:1001 | `album-usb`（默认） | `album-touch-usb` |
+| 右侧 COM，板载转串口芯片接 UART0 | `album` | `album-touch` |
 
 ```powershell
-& $pio run -e album -e album-touch
+& $pio run -e album-usb -e album-touch-usb -e album -e album-touch
 ```
 
 | 参数 | 配置 |
@@ -26,10 +31,10 @@ $pio = "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
 | MCU | ESP32-S3，240 MHz |
 | 存储 | 16 MB Flash、8 MB OPI PSRAM，Arduino 内存布局 `qio_opi` |
 | 显示 | 480 × 720，SPI 模式 0，2 MHz，MSB 优先，整帧 172800 字节 |
-| 烧录和日志 | COM 口，esptool 460800，UART0 115200 |
+| 烧录和日志 | esptool 460800，串口监视器 115200 |
 | 文件系统 | LittleFS，使用 `spiffs` 分区标签，起点 `0x610000`，大小 `0x9E0000` |
 
-[分区表](../partitions.csv)为两个 3 MiB 应用槽预留空间，没有启用网络 OTA。构建产物位于 `.pio/build/album/` 或 `.pio/build/album-touch/`，包括 `bootloader.bin`、`partitions.bin`、`firmware.bin` 和单独构建的 `littlefs.bin`。PlatformIO 会处理引导程序和偏移。不要把单独的应用镜像直接写到地址 0。
+[分区表](../partitions.csv)为两个 3 MiB 应用槽预留空间，没有启用网络 OTA。构建产物位于 `.pio/build/<环境名>/`，包括 `bootloader.bin`、`partitions.bin`、`firmware.bin` 和单独构建的 `littlefs.bin`。PlatformIO 会处理引导程序和偏移。不要把单独的应用镜像直接写到地址 0。
 
 ## 联网方式
 
@@ -46,20 +51,37 @@ if (!(Test-Path -LiteralPath src\LocalConfig.h)) {
 
 ## 实物到位后的首次烧录
 
-1. 断电完成接线检查。连接标记 COM 的 Type-C 数据口。列出端口，通过插拔比对找到新增的端口号。把下文的 `COM7` 替换为实际号码。
+1. 断电完成接线检查。只连接一个 Type-C 数据口。列出端口，通过插拔比对找到新增的端口号。把下文的 `COM8` 替换为实际号码。
 2. 关闭占用该串口的监视器。对**全新空板**按顺序写入程序和初始文件系统。若板上已有数据，请先确认分区和备份。**每次执行 uploadfs 都会把板上的照片替换成当前 data 目录的内容。** 日常更新代码只用 `upload`。
-3. 打开监视器，按一次 RST 看启动日志。退出监视器可按 Ctrl+C。
+3. 若先写入应用，等屏幕结束整刷再进行下一次烧录。初始化文件系统后打开监视器，发 `?` 查看运行状态。退出监视器可按 Ctrl+C。
 
 ```powershell
 & $pio device list
-$port = 'COM7'
-& $pio run -e album -t upload --upload-port $port
+$port = 'COM8'
+$target = 'album-usb'
+& $pio run -e $target -t upload --upload-port $port
+# Wait for the first display refresh before resetting the board again.
 # Only on a blank board or when deliberately replacing the photo collection
-& $pio run -e album -t uploadfs --upload-port $port
-& $pio device monitor -p $port -b 115200
+& $pio run -e $target -t uploadfs --upload-port $port
+& $pio device monitor -e $target -p $port -b 115200
 ```
 
 首次没写入文件系统时，设备显示两张内置风景中的第一张。固件不会因挂载失败主动格式化。等串口出现 `EPD idle` 后再复位或断电，避免中途打断整屏刷新。
+
+## 电脑端点屏
+
+关闭正在占用串口的监视器后，可用 [device.py](../tools/device.py) 自动等待刷新。它使用 PlatformIO 附带的 pySerial。默认隐藏设备密码。校时使用电脑当前的 Unix 时间戳，板上按配置时区显示。
+
+```powershell
+$python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
+& $python tools/device.py COM8 status
+& $python tools/device.py COM8 status --access
+& $python tools/device.py COM8 next --wait
+& $python tools/device.py COM8 calendar --sync --wait
+& $python tools/device.py COM8 album --wait
+```
+
+`panel=idle` 表示传输和等待已结束。`refresh_busy=1` 表示本帧收到刷新忙信号，`refresh_ms` 为该阶段的毫秒数。控制器在刷新后进入休眠，此时仅看 `busy_pin` 不能判断是否刷新成功。`uptime_ms` 用于判断板子有没有重新启动。
 
 ## 首次验收顺序
 
@@ -77,7 +99,10 @@ $port = 'COM7'
 
 ## 常见问题
 
-- **没有端口或没有日志**　检查数据线和背面 COM 标记。确认系统识别到转串口芯片，按硬件 ID 选择对应驱动。监视波特率为 115200。
+- **没有端口或没有日志**　核对插座、硬件 ID 和构建环境。原生 USB 需启用 USB CDC，选择 `album-usb`。烧录后等待 USB 重新枚举再打开端口，监视波特率为 115200。
+- **USB 反复掉线**　若 `uptime_ms` 反复归零且 `reset=9`，表示上一次发生了欠压复位。先检查 USB 供电和线材，换短数据线并直连电脑的可靠供电口。不要关闭欠压保护。热点模式已将发射功率设为 8.5 dBm，优先近距离使用。
+- **白屏且刷新仅约 10 毫秒**　GPIO13 接 DC。此版本 Arduino 核心在 S3 上将 FSPI 的 `MISO=-1` 回退到 GPIO13，务必先初始化 SPI，再设置 DC 输出。排查接线时也检查 CS、CLK 和 MOSI。
+- **一幅图横向重复三次**　确认固件包含按列从下向上的重排。保留原有 `.e6` 文件，直接更新应用即可。
 - **Connecting 超时**　按住 BOOT，按一下 RST 后松开 RST，再松开 BOOT，重试上传。若传输不稳定，可在 ini 将 `upload_speed` 调为 115200。完成后再按 RST。
 - **PSRAM allocation failed**　核对模组确为 N16R8，查看启动日志中的 PSRAM 容量。不要直接使用默认 N8 板型构建。
 - **BUSY timeout**　断电后先看 GPIO11、3V3、GND，再看 DC、RST、CS、CLK 和 SDA。记录超时的 stage 和串口日志。空闲提示只能说明程序结束了等待，仍需目视确认显色。
@@ -100,4 +125,4 @@ python tools/preview.py
 python test/browser.py
 ```
 
-第一组检查翻页、手势、色码、过期时间和旋转，输出四张真实帧缓冲到 `.pio`。第二组用模拟 SPI 和 BUSY 检查命令顺序、字节数、超时和重试。脚本在本地生成 PNG，再通过模拟设备接口验证网页。物理接线、供电、颜色、触控贴合及实际整刷耗时仍需在板上验证。
+第一组检查翻页、手势、色码、过期时间和旋转，输出四张真实帧缓冲到 `.pio`。第二组模拟 SPI 默认引脚和 BUSY，检查 DC 方向、命令、全部像素的扫描顺序、超时和重试。脚本在本地生成 PNG，再通过模拟设备接口验证网页。外接触控和实际显色仍需配合实物验收。

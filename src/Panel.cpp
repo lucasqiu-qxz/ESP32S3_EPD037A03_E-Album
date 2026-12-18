@@ -11,7 +11,8 @@ void write(bool data, uint8_t *bytes, size_t size) {
   SPI.beginTransaction(SPISettings(pins::SpiHz, MSBFIRST, SPI_MODE0));
   digitalWrite(pins::Dc, data ? HIGH : LOW);
   digitalWrite(pins::Cs, LOW);
-  SPI.writeBytes(bytes, size);
+  if (size == 1) SPI.write(*bytes);
+  else SPI.writeBytes(bytes, size);
   digitalWrite(pins::Cs, HIGH);
   SPI.endTransaction();
 }
@@ -26,12 +27,14 @@ void command(uint8_t cmd, int value = -1) {
 }  // namespace
 
 void Panel::begin() {
+  // Arduino-ESP32 2.0.17 maps FSPI MISO=-1 to GPIO13 on S3. Configure
+  // the control pins afterwards so DC remains an output on this board.
+  SPI.begin(pins::Clock, -1, pins::Mosi, -1);
   pinMode(pins::Busy, INPUT_PULLDOWN);
   for (int pin : {pins::Cs, pins::Dc, pins::Reset}) {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, HIGH);
   }
-  SPI.begin(pins::Clock, -1, pins::Mosi, -1);
 }
 
 void Panel::wait(Stage next) {
@@ -41,7 +44,9 @@ void Panel::wait(Stage next) {
 
 void Panel::show(uint8_t *pixels) {
   frame = pixels;
-  offset = 0;
+  column = 0;
+  refreshTime = 0;
+  busyObserved = false;
   for (int i = 0; i < 2; ++i) {
     digitalWrite(pins::Reset, LOW);
     delay(20);
@@ -51,13 +56,29 @@ void Panel::show(uint8_t *pixels) {
   wait(Reset);
 }
 
+// The UI and .e6 files use horizontal pairs. JD7601 consumes 480 columns
+// of 360 vertical pairs each, starting at the bottom left of the portrait.
+void Panel::sendColumns() {
+  constexpr int stride = Width / 2;
+  constexpr int pairs = Height / 2;
+  for (int row = 0; row < pairs; ++row) {
+    const uint8_t *lower = frame + (Height - 1 - 2*row) * stride + column/2;
+    const uint8_t *upper = lower - stride;
+    for (int i = 0; i < ColumnsPerWrite / 2; ++i) {
+      const uint8_t a = lower[i], b = upper[i];
+      transfer[(2*i) * pairs + row] = (a & 0xf0) | (b >> 4);
+      transfer[(2*i + 1) * pairs + row] = (a << 4) | (b & 0x0f);
+    }
+  }
+  write(true, transfer, sizeof transfer);
+  column += ColumnsPerWrite;
+}
+
 void Panel::tick() {
   if (stage == Idle || stage == Fault) return;
   if (stage == Transfer) {
-    const size_t n = min(size_t(4096), FrameBytes - offset);
-    write(true, frame + offset, n);
-    offset += n;
-    if (offset == FrameBytes) {
+    sendColumns();
+    if (column == Width) {
       command(0x04);
       wait(Power);
     }
@@ -67,6 +88,7 @@ void Panel::tick() {
   const uint32_t elapsed = millis() - since;
   if (elapsed < 10) return;
   if (digitalRead(pins::Busy) == LOW) {
+    if (stage == Refresh) busyObserved = true;
     if (elapsed > 60000) {
       Serial.printf("BUSY timeout stage=%d. Check wiring, send r to retry.\n", int(stage));
       stage = Fault;
@@ -82,11 +104,16 @@ void Panel::tick() {
       break;
     case Data: stage = Transfer; break;
     case Power: delay(10); command(0x12, 0x00); wait(Refresh); break;
-    case Refresh: command(0x02, 0x00); wait(Off); break;
+    case Refresh:
+      refreshTime = elapsed;
+      command(0x02, 0x00);
+      wait(Off);
+      break;
     case Off:
       delay(20);
       command(0x07, 0xA5);
       stage = Idle;
+      if (!busyObserved) Serial.println("Warning: no BUSY pulse during refresh");
       Serial.println("EPD idle");
       break;
     default: break;

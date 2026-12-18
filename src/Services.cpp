@@ -132,6 +132,8 @@ void startServices(const Photos &photos) {
   if (localOnly) {
     snprintf(apPassword, sizeof apPassword, "%08x%08x", esp_random(), esp_random());
     if (!WiFi.softAP("E-Album", apPassword)) Serial.println("AP failed");
+    // The phone is nearby in hotspot mode. Keep radio peaks down on USB power.
+    if (!WiFi.setTxPower(WIFI_POWER_8_5dBm)) Serial.println("AP power unchanged");
   } else {
     WiFi.setAutoReconnect(true);
     WiFi.begin(config::WifiName, config::WifiPassword);

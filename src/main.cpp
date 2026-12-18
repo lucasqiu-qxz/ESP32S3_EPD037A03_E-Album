@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <sys/time.h>
 #include "Album.h"
 #include "Panel.h"
 #include "Renderer.h"
@@ -18,11 +19,15 @@ bool retry = false;
 
 void status() {
   Calendar now = currentCalendar(weather);
+  Serial.printf("uptime_ms=%lu reset=%d flash=%u psram_total=%u\n",
+                (unsigned long)millis(), int(esp_reset_reason()), ESP.getFlashChipSize(), ESP.getPsramSize());
   Serial.printf("page=%s photo=%d/%d slot=%02d panel=%s fs=%d psram=%u heap=%u\n",
         app.page == Page::Calendar ? "calendar" : app.page == Page::Bars ? "bars" : "photo",
         app.index+1, app.count, photos.slots[app.index],
         panel.failed() ? "fault" : panel.ready() ? "idle" : "busy",
         photos.mounted, ESP.getFreePsram(), ESP.getFreeHeap());
+  Serial.printf("busy_pin=%d refresh_busy=%d refresh_ms=%lu\n",
+                digitalRead(pins::Busy), panel.sawBusy(), (unsigned long)panel.refreshMs());
   Serial.printf("clock=%04d-%02d-%02d %02d:%02d weather=%d", now.year, now.month,
                 now.day, now.hour, now.minute, now.weather.code);
   if (now.weather.code >= 0) Serial.printf(" temp=%dC", now.weather.temperature);
@@ -30,8 +35,29 @@ void status() {
 }
 
 void commands() {
+  // t followed by 10 Unix timestamp digits, no newline or blocking reads required.
+  static int digits = -1;
+  static uint64_t epoch = 0;
+  static uint32_t start = 0;
   while (Serial.available()) {
-    switch (Serial.read()) {
+    const int ch = Serial.read();
+    if (digits >= 0 && millis() - start < 3000 && ch >= '0' && ch <= '9') {
+      epoch = epoch * 10 + (ch - '0');
+      if (++digits == 10) {
+        digits = -1;
+        if (epoch >= 1704067200 && epoch <= 2147483647) {
+          timeval tv{time_t(epoch), 0};
+          if (settimeofday(&tv, nullptr) == 0) {
+            Serial.println("Clock synced");
+            if (app.page == Page::Calendar) app.dirty = true;
+          }
+        } else Serial.println("Invalid epoch");
+      }
+      continue;
+    }
+    digits = -1;
+    switch (ch) {
+      case 't': start = millis(); digits = 0; epoch = 0; break;
       case 'p': app.apply(Action::Previous); break;
       case 'n': app.apply(Action::Next); break;
       case 'c': app.apply(Action::Calendar); break;
@@ -58,6 +84,9 @@ void render() {
 }  // namespace
 
 void setup() {
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxBufferSize(1536);
+#endif
   Serial.begin(115200);
   Serial.printf("E-Album / JD7601 / 480x720. Flash=%u PSRAM=%u\n",
                 ESP.getFlashChipSize(), ESP.getPsramSize());
@@ -70,7 +99,7 @@ void setup() {
   beginTouch();
   photos.begin(app);
   startServices(photos);
-  Serial.println("p/n previous/next, c calendar, a album, b bars, r retry, ? status and URL");
+  Serial.println("p/n previous/next, c calendar, a album, b bars, r retry, t<epoch> sync, ? status and URL");
 }
 
 void loop() {

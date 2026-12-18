@@ -7,6 +7,8 @@ class Panel {
   void begin();
   bool ready() const { return stage == Idle; }
   bool failed() const { return stage == Fault; }
+  uint32_t refreshMs() const { return refreshTime; }
+  bool sawBusy() const { return busyObserved; }
   void show(uint8_t *pixels);
   void tick();
 
@@ -14,8 +16,14 @@ class Panel {
   enum Stage { Idle, Reset, Data, Transfer, Power, Refresh, Off, Fault };
   Stage stage = Idle;
   uint8_t *frame = nullptr;
-  size_t offset = 0;
+  static constexpr int ColumnsPerWrite = 8;
+  static_assert(Width % ColumnsPerWrite == 0 && Height % 2 == 0, "Panel packing");
+  alignas(4) uint8_t transfer[ColumnsPerWrite * (Height / 2)];
+  int column = 0;
+  void sendColumns();
   uint32_t since = 0;
+  uint32_t refreshTime = 0;
+  bool busyObserved = false;
   void wait(Stage next);
 };
 }  // namespace album
