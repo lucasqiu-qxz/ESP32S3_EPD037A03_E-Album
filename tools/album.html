@@ -46,6 +46,8 @@ canvas{width:min(78%,28vh);margin:auto}figcaption{margin:9px 0 14px}hr{margin:14
 <div id="remote">
 <h2>控制墨水屏</h2>
 <div class="row"><input id="key" type="password" placeholder="串口链接 # 后的访问码" autocomplete="off" aria-label="设备访问码"></div>
+<div id="stored" class="row" hidden><select id="savedSlot" aria-label="设备上的照片编号"></select><button id="showSlot" class="primary">直接显示</button></div>
+<small id="selection" role="status" hidden>选好编号再点“直接显示”，跳过中间照片。</small>
 <div class="row"><button data-cmd="prev">← 上一张</button><button data-cmd="next">下一张 →</button></div>
 <div class="row"><button data-cmd="photo">相册</button><button data-cmd="calendar">日历</button><button data-cmd="sync">校时</button></div>
 <details id="settings"><summary>刷新设置</summary>
@@ -195,9 +197,28 @@ $('save').onclick=()=>{
   a.href=URL.createObjectURL(new Blob([packed]));a.download=n+'.e6';a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
+async function listPhotos(preferred) {
+  const key=$('key').value.trim();
+  const select=$('savedSlot');
+  const selected=preferred||select.value;
+  $('stored').hidden=$('selection').hidden=true;
+  if(offline||!key) return;
+  try {
+    const res=await fetch('/slots',{headers:{'X-Album-Key':key}});
+    if(!res.ok) return;
+    const ids=await res.json();
+    if($('key').value.trim()!==key||!ids.length) return;
+    select.replaceChildren();
+    for(const id of ids) {
+      const value=String(id).padStart(2,'0');
+      select.add(new Option('已存照片 '+value,value,false,value===selected));
+    }
+    $('stored').hidden=$('selection').hidden=false;
+  } catch { /* Other controls remain usable if the list is unavailable. */ }
+}
 async function post(action,photo) {
   if(offline) return;
-  const n=photo?slot():'';
+  const n=photo?slot():action==='show'?$('savedSlot').value:'';
   if(photo&&(!n||!confirm('写入编号 '+n+'？如已存在会被覆盖。'))) return;
   $('status').textContent='正在发送…';
   try {
@@ -206,7 +227,13 @@ async function post(action,photo) {
       headers:{'X-Album-Key':$('key').value.trim(),'X-Action':action,'X-Slot':n,'X-Time':Math.floor(Date.now()/1000)}
     });
     if(!result.ok) throw Error(result.status===403?'请打开带 # 访问码的完整书签，或在串口发 ? 查看链接。':await result.text());
+    if(action==='show') {
+      $('selection').textContent='已选择 '+n+' 号照片。画面相同会跳过刷新。';
+      $('status').textContent='';
+      return;
+    }
     $('status').textContent=photo?'已保存 '+n+'，整屏刷新约需 30 秒。':'已接收操作。画面有变化时，整屏刷新约需 30 秒。';
+    if(photo) listPhotos(n);
     if(photo&&Number(n)<50) $('slot').value=Number(n)+1;
   } catch(e) { $('status').textContent='发送失败 · '+e.message; }
 }
@@ -232,9 +259,12 @@ async function settings(save) {
   }
 }
 if(!offline) {
+  listPhotos();
+  $('showSlot').onclick=()=>post('show');
+  $('savedSlot').onchange=()=>{$('selection').textContent='选好编号再点“直接显示”，跳过中间照片。';};
   $('send').onclick=()=>post('upload',packed);
   $('settings').ontoggle=()=>{if($('settings').open) settings(false);};
-  $('key').onchange=()=>{if($('settings').open) settings(false);};
+  $('key').onchange=()=>{listPhotos();if($('settings').open) settings(false);};
   $('apply').onclick=()=>settings(true);
 }
 document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>post(b.dataset.cmd));

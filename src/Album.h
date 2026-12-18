@@ -30,7 +30,15 @@ struct Album {
   bool dirty = true;
   uint16_t calendarMinutes = 0;  // Loaded from configuration or NVS at startup.
   CalendarSchedule calendar;
-  void apply(Action action);
+  // Let a quick sequence of left/right gestures settle before starting the
+  // irreversible display waveform. A direct selection can start immediately.
+  static constexpr uint32_t BrowseMs = 250;
+  uint32_t browsedAt = 0;
+  bool browsing = false;
+  void apply(Action action, uint32_t now = 0);
+  bool readyToDraw(uint32_t now) const {
+    return dirty && (!browsing || now - browsedAt >= BrowseMs);
+  }
 };
 
 struct Gesture {

@@ -25,6 +25,10 @@ void MockSPI::begin(int, int miso, int, int) {
   pinMode(miso < 0 ? 13 : miso, 0);
 }
 
+void MockSPI::beginTransaction(SPISettings config) {
+  assert(config.hz == pins::SpiHz);
+}
+
 void digitalWrite(int pin, int level) {
   if (pin == pins::Dc) dataMode = level;
   if (pin == pins::Cs) chipSelected = !level;
@@ -73,6 +77,7 @@ int main() {
     ticks += 20;
     p.tick();
     if (small == 6) {
+      assert(sent == FrameBytes && !p.transferring());
       busyHigh = false;
       ticks += 12000;
       p.tick();
@@ -82,11 +87,12 @@ int main() {
   }
   uint8_t expected[] = {0xe9,1,0x10,0x04,0x12,0,0x02,0,0x07,0xa5};
   assert(p.ready() && sent == FrameBytes && small == sizeof expected);
+  assert(p.transferMs() == 60 * 20);
   assert(p.sawBusy() && p.refreshMs() == 12020);
   assert(!memcmp(transfers, expected, sizeof expected));
   busyHigh = false;
   p.show(frame);
-  assert(!p.sawBusy() && p.refreshMs() == 0);
+  assert(!p.sawBusy() && p.refreshMs() == 0 && p.transferMs() == 0);
   ticks += 60001;
   p.tick();
   assert(p.failed() && !p.ready());

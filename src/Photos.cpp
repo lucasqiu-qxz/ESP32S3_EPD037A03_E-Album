@@ -17,10 +17,9 @@ void Photos::begin(Album &album) {
   else scan(album, 0);
 }
 
-void Photos::scan(Album &album, int select) {
-  memset(slots, 0, sizeof slots);
-  int count = 0;
-  album.index = 0;
+int Photos::list(uint8_t *out) const {
+  memset(out, 0, MaxPhotos);
+  if (!mounted) return 0;
   // LittleFS.exists() in Arduino-ESP32 2.x logs each unused slot as an error.
   bool present[MaxPhotos + 1] = {};
   File root = LittleFS.open("/");
@@ -38,14 +37,20 @@ void Photos::scan(Album &album, int select) {
       else Serial.printf("Invalid frame size: %s\n", name);
     }
   }
-  for (int i = 1; i <= MaxPhotos; ++i) {
-    if (!present[i]) continue;
-    if (select == i) album.index = count;
-    slots[count++] = i;
-  }
+  int count = 0;
+  for (int i = 1; i <= MaxPhotos; ++i)
+    if (present[i]) out[count++] = i;
+  return count;
+}
+
+void Photos::scan(Album &album, int select) {
+  const int count = list(slots);
+  album.index = 0;
+  for (int i = 0; i < count; ++i)
+    if (slots[i] == select) album.index = i;
   album.count = count ? count : 2;
-  album.page = Page::Photo;
-  album.dirty = true;
+  album.apply(Action::Photo);
+  album.apply(Action::Reload);
 }
 
 bool Photos::read(int index, uint8_t *pixels) const {

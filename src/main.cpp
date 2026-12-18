@@ -37,6 +37,8 @@ void status() {
         photos.mounted, ESP.getFreePsram(), ESP.getFreeHeap());
   Serial.printf("busy_pin=%d refresh_busy=%d refresh_ms=%lu\n",
                 digitalRead(pins::Busy), panel.sawBusy(), (unsigned long)panel.refreshMs());
+  Serial.printf("spi_hz=%lu transfer_ms=%lu\n",
+                (unsigned long)pins::SpiHz, (unsigned long)panel.transferMs());
   Serial.printf("frames=%lu calendar_min=%u frame_ms=%lu\n",
                 (unsigned long)refreshes, app.calendarMinutes, (unsigned long)frameMs);
   Serial.printf("clock=%04d-%02d-%02d %02d:%02d weather=%d", now.year, now.month,
@@ -69,8 +71,8 @@ void commands() {
     digits = -1;
     switch (ch) {
       case 't': start = millis(); digits = 0; epoch = 0; break;
-      case 'p': app.apply(Action::Previous); break;
-      case 'n': app.apply(Action::Next); break;
+      case 'p': app.apply(Action::Previous, millis()); break;
+      case 'n': app.apply(Action::Next, millis()); break;
       case 'c': app.apply(Action::Calendar); break;
       case 'a': app.apply(Action::Photo); break;
       case 'b': app.apply(Action::Bars); break;
@@ -139,14 +141,16 @@ void loop() {
     }
   }
   commands();
-  app.apply(pollTouch());
+  app.apply(pollTouch(), millis());
   pollServices(app, photos, weather);
   if (panel.ready() || (panel.failed() && retry)) {
     if (app.page == Page::Calendar) {
       const uint32_t target = targetTime();
       if (app.dirty || app.calendar.due(millis(), target, app.calendarMinutes, frameMs))
         render(target);
-    } else if (app.dirty) render(0);
+    } else if (app.readyToDraw(millis())) render(0);
   }
-  delay(2);
+  // SPI already paces each 8-column block. Poll inputs between blocks, but
+  // only sleep when waiting on the controller or sitting idle.
+  if (!panel.transferring()) delay(2);
 }

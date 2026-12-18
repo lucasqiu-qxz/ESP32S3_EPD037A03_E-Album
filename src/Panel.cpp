@@ -45,7 +45,7 @@ void Panel::wait(Stage next) {
 void Panel::show(uint8_t *pixels) {
   frame = pixels;
   column = 0;
-  refreshTime = 0;
+  transferTime = refreshTime = 0;
   busyObserved = false;
   for (int i = 0; i < 2; ++i) {
     digitalWrite(pins::Reset, LOW);
@@ -79,6 +79,7 @@ void Panel::tick() {
   if (stage == Transfer) {
     sendColumns();
     if (column == Width) {
+      transferTime = millis() - since;
       command(0x04);
       wait(Power);
     }
@@ -102,7 +103,7 @@ void Panel::tick() {
       command(0x10);
       wait(Data);
       break;
-    case Data: stage = Transfer; break;
+    case Data: wait(Transfer); break;
     case Power: delay(10); command(0x12, 0x00); wait(Refresh); break;
     case Refresh:
       refreshTime = elapsed;

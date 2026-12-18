@@ -43,6 +43,18 @@ int main() {
   schedule.finished(end);
   assert(!schedule.due(end + 50000, noon + 115, 1, frameMs));
   Album app;
+  app.count = 5;
+  app.dirty = false;
+  const uint32_t firstSwipe = 0xffffff80u;
+  app.apply(Action::Next, firstSwipe);
+  app.apply(Action::Next, firstSwipe + 220);
+  app.apply(Action::None, firstSwipe + 225);
+  assert(app.index == 2 && !app.readyToDraw(firstSwipe + 469));
+  assert(app.readyToDraw(firstSwipe + 470));
+  app.apply(Action::Previous, firstSwipe + 480);
+  app.apply(Action::Photo, firstSwipe + 481);
+  assert(app.index == 1 && app.readyToDraw(firstSwipe + 481));
+  app = Album();
   app.apply(Action::Previous);
   assert(app.index == 1);
   app.apply(Action::Next);

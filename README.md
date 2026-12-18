@@ -21,7 +21,7 @@
 ## 图片与日历
 
 - 手机上选择 JPG 或 PNG，用“原图”检查裁切和色彩。可切换“墨水屏模拟”或“六色像素”对照，切换预览不会改变发送文件。选择居中铺满或完整留白、六色抖动或纯色插画后，选 01 到 50 的编号发送。第二张请用新编号，写入同一编号会替换原图。转换在浏览器内完成。
-- 横向滑动在已有编号间循环，编号不必连续。导入第一张照片后内置插画自动隐藏。相册全屏显示照片，日历取当前照片中段作为横幅。刷新时收到的连续操作会合并到最后一次选择。
+- 已上传的照片可在“已存照片”中按编号选择，点**直接显示**即可跳过中间照片。左右连续翻页间隔小于 250 毫秒时会合并，只显示最后选中的一张。已经开始显色的整刷会先完成。导入第一张照片后内置插画自动隐藏。相册全屏显示照片，日历取当前照片中段作为横幅。
 - 日历默认约每 **5 分钟**更新。手机网页展开“刷新设置”，选择间隔或“仅手动”，再点“保存设置”。手动模式下点“日历”更新一次。设备重启后保留选择。
 - 实测整帧约 30 秒。固件在内存里合成照片、日期、时间和天气，画面有变化才发起一次整刷。整刷过程中屏幕仍会闪动。完成后至少留出 45 秒再自动刷新，照片页不会因校时或天气变化刷新。
 - 首次用手机打开日历时，若设备尚未校时，会先用手机时间。配置 Wi-Fi 后可通过 NTP 自动校时。气温是指定地点的室外天气估计值，由 [Open-Meteo](https://open-meteo.com/en/docs) 提供，默认深圳。每 15 分钟请求一次，缓存超过 1 小时后在下一次绘制时隐藏。计划、电量、步数和空气质量留有接口，未接入时显示空值。
@@ -34,7 +34,7 @@
 | --- | --- |
 | [main.cpp](src/main.cpp) / [Album.h](src/Album.h) | 主循环、命令、翻页状态、手势与日历数据模型 |
 | [User_Setup.h](src/User_Setup.h) / [LocalConfig.example.h](src/LocalConfig.example.h) | 引脚、触控方向、本地 Wi-Fi、地点与时区配置 |
-| [Panel.cpp](src/Panel.cpp) / [Touch.cpp](src/Touch.cpp) | JD7601 复位、2 MHz SPI 分块传输、BUSY 等待、休眠与可选触控 |
+| [Panel.cpp](src/Panel.cpp) / [Touch.cpp](src/Touch.cpp) | JD7601 复位、4 MHz SPI 分块传输、BUSY 等待、休眠与可选触控 |
 | [Renderer.cpp](src/Renderer.cpp) / [Artwork.cpp](src/Artwork.cpp) | 六色绘图、中文点阵、日历卡片和内置插画 |
 | [Photos.cpp](src/Photos.cpp) / [tools/album.html](tools/album.html) | LittleFS 图库、浏览器取色和滑动控制 |
 | [Services.cpp](src/Services.cpp) / [Weather.cpp](src/Weather.cpp) | 热点和 Wi-Fi、设备网页、NTP、HTTPS 天气数据 |

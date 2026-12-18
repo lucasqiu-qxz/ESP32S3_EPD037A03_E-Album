@@ -16,12 +16,17 @@ def device(route):
     request = route.request
     if request.method == "GET" and request.url == "http://album.test/":
         route.fulfill(path=page_file, content_type="text/html; charset=utf-8")
+    elif request.url.endswith("/slots") and request.headers.get("x-album-key") == "testkey":
+        assert request.method == "GET"
+        route.fulfill(body="[1,7,50]",content_type="application/json")
     elif request.url.endswith("/settings") and request.headers.get("x-album-key") == "testkey":
         if request.method == "POST":
             options.update(minutes=int(request.headers["x-minutes"]))
         route.fulfill(body=json.dumps(options),content_type="application/json")
     elif request.method == "POST" and request.headers.get("x-album-key") == "testkey":
         actions.append(request.headers["x-action"])
+        if actions[-1] == "show":
+            assert request.headers["x-slot"] == "50" and not request.post_data_buffer
         if actions[-1] in ("calendar", "sync"):
             assert 1704067200 <= int(request.headers["x-time"]) <= 2147483647
         if request.url.endswith("/photo"):
@@ -38,6 +43,12 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("http://album.test/**", device)
     page.goto("http://album.test/#testkey")
+    page.select_option("#savedSlot","07")
+    page.select_option("#savedSlot","50")
+    assert not actions
+    with page.expect_response("http://album.test/control"):
+        page.click("#showSlot")
+    assert actions == ["show"]
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.click("summary")
     page.wait_for_function("!document.getElementById('apply').disabled")
@@ -104,7 +115,7 @@ with sync_playwright() as pw:
                 cdp.send("Input.dispatchTouchEvent", {"type":kind,"touchPoints":points})
     with page.expect_response("http://album.test/control"):
         page.click('[data-cmd="sync"]')
-    assert actions == ["upload","next","prev","calendar","photo","sync"], actions
+    assert actions == ["show","upload","next","prev","calendar","photo","sync"], actions
     page.goto(page_file.as_uri())
     assert not page.is_visible("#remote")
     page.set_input_files("#file", art)

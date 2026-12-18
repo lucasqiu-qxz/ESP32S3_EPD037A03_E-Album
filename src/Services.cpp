@@ -95,6 +95,32 @@ esp_err_t enqueue(httpd_req_t *req, Action action, int slot = 0) {
   return httpd_resp_sendstr(req, "OK");
 }
 
+// List IDs only. Do not expose photo contents or read the loop task's live slots.
+esp_err_t listPhotos(httpd_req_t *req) {
+  if (!authorized(req)) return reject(req, "Invalid key", HTTPD_403_FORBIDDEN);
+  uint8_t ids[MaxPhotos];
+  const int count = storage->list(ids);
+  String json;
+  json.reserve(3 * MaxPhotos + 2);
+  json += '[';
+  for (int i = 0; i < count; ++i) {
+    if (i) json += ',';
+    json += int(ids[i]);
+  }
+  json += ']';
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_sendstr(req, json.c_str());
+}
+
+int requestedSlot(httpd_req_t *req) {
+  char id[3];
+  if (httpd_req_get_hdr_value_str(req, "X-Slot", id, sizeof id) != ESP_OK ||
+      !*id || strspn(id, "0123456789") != strlen(id)) return 0;
+  const int slot = atoi(id);
+  return slot >= 1 && slot <= MaxPhotos ? slot : 0;
+}
+
 esp_err_t control(httpd_req_t *req) {
   if (!authorized(req)) return reject(req, "Invalid key", HTTPD_403_FORBIDDEN);
   char cmd[16];
@@ -103,6 +129,14 @@ esp_err_t control(httpd_req_t *req) {
   if (!strcmp(cmd,"next")) return enqueue(req, Action::Next);
   if (!strcmp(cmd,"prev")) return enqueue(req, Action::Previous);
   if (!strcmp(cmd,"photo")) return enqueue(req, Action::Photo);
+  if (!strcmp(cmd,"show")) {
+    const int slot = requestedSlot(req);
+    if (!slot) return reject(req, "Invalid slot");
+    uint8_t ids[MaxPhotos];
+    const int count = storage->list(ids);
+    if (!memchr(ids, slot, count)) return reject(req, "Photo unavailable", HTTPD_404_NOT_FOUND);
+    return enqueue(req, Action::Photo, slot);
+  }
   const bool calendar = !strcmp(cmd,"calendar");
   if (calendar && time(nullptr) >= 1704067200) return enqueue(req, Action::Calendar);
   // The phone already includes its time. On a cold start, use it before
@@ -124,12 +158,9 @@ esp_err_t control(httpd_req_t *req) {
 esp_err_t upload(httpd_req_t *req) {
   if (!authorized(req)) return reject(req, "Invalid key", HTTPD_403_FORBIDDEN);
   if (!storage->mounted) return reject(req, "LittleFS not mounted (uploadfs)");
-  char id[3];
-  if (req->content_len != FrameBytes ||
-      httpd_req_get_hdr_value_str(req, "X-Slot", id, sizeof id) != ESP_OK ||
-      strspn(id, "0123456789") != strlen(id) || atoi(id) < 1 || atoi(id) > MaxPhotos)
+  const int slot = requestedSlot(req);
+  if (req->content_len != FrameBytes || !slot)
     return reject(req, "Invalid slot or frame size");
-  const int slot = atoi(id);
   auto *data = static_cast<uint8_t *>(ps_malloc(FrameBytes));
   if (!data) return reject(req, "PSRAM unavailable", HTTPD_500_INTERNAL_SERVER_ERROR);
   size_t done = 0;
@@ -157,6 +188,7 @@ void startServer() {
     {"/", HTTP_GET, indexPage, nullptr},
     {"/settings", HTTP_GET, optionsHandler, nullptr},
     {"/settings", HTTP_POST, optionsHandler, nullptr},
+    {"/slots", HTTP_GET, listPhotos, nullptr},
     {"/photo", HTTP_POST, upload, nullptr},
     {"/control", HTTP_POST, control, nullptr}
   };
@@ -248,7 +280,7 @@ void pollServices(Album &app, Photos &photos, Weather &weather) {
   Request request;
   while (requests && xQueueReceive(requests, &request, 0)) {
     if (request.slot) photos.scan(app, request.slot);
-    else app.apply(request.action);
+    else app.apply(request.action, millis());
   }
   // Weather is sampled with the next complete calendar, never a separate flash.
   if (readings) xQueueReceive(readings, &weather, 0);

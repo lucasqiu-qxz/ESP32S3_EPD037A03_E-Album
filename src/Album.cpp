@@ -30,7 +30,10 @@ bool CalendarSchedule::due(uint32_t now, uint32_t target, unsigned minutes, uint
   return !displayedMinute || visibleMs >= period || frameMs >= period - visibleMs;
 }
 
-void Album::apply(Action action) {
+void Album::apply(Action action, uint32_t now) {
+  if (action == Action::None) return;
+  browsing = action == Action::Next || action == Action::Previous;
+  if (browsing) browsedAt = now;
   const Page oldPage = page;
   const int oldIndex = index;
   switch (action) {

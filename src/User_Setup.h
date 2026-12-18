@@ -8,7 +8,7 @@ constexpr int TouchSda = 8, TouchScl = 9;
 constexpr uint8_t TouchAddress = 0x38;
 constexpr bool SwapXY = false, MirrorX = false, MirrorY = false;
 constexpr int SwipeDistance = 48;  // touch controller units
-constexpr uint32_t SpiHz = 2000000;
+constexpr uint32_t SpiHz = 4000000;  // Set 2000000 for long wires or pixel errors.
 }
 
 #if __has_include("LocalConfig.h")

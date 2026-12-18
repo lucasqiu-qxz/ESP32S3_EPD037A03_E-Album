@@ -30,7 +30,7 @@ $pio = "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
 | --- | --- |
 | MCU | ESP32-S3，240 MHz |
 | 存储 | 16 MB Flash、8 MB OPI PSRAM，Arduino 内存布局 `qio_opi` |
-| 显示 | 480 × 720，SPI 模式 0，2 MHz，MSB 优先，整帧 172800 字节 |
+| 显示 | 480 × 720，SPI 模式 0，4 MHz，MSB 优先，整帧 172800 字节 |
 | 烧录和日志 | esptool 460800，串口监视器 115200 |
 | 文件系统 | LittleFS，使用 `spiffs` 分区标签，起点 `0x610000`，大小 `0x9E0000` |
 
@@ -109,6 +109,19 @@ $python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 
 `frames` 记录本次启动后发起的整刷次数。`frame_ms` 是最近一次检测到 BUSY 的整帧耗时，含传输和控制器等待，首次测量前使用 30000 毫秒估计值。`calendar_min` 为当前日历间隔，0 表示仅手动。串口 `clock` 为设备当前时间，屏上显示的是本轮完成时的估计时间。
 
+### 整刷计时
+
+用 `status --wait` 在空闲状态读数。以下为本机同一张 01 号照片的两次实测，时间从驱动开始复位算起，到控制器休眠结束。手机上传、保存文件和准备图像不计入 `frame_ms`。
+
+| 配置 | 传图 `transfer_ms` | 显色 `refresh_ms` | 整帧 `frame_ms` |
+| --- | ---: | ---: | ---: |
+| 2 MHz，分块间有延时 | 旧版未单独计时 | 28745 ms | 29981 ms |
+| 4 MHz，分块间连续传输 | 362 ms | 28744 ms | 29501 ms |
+
+驱动重排并写完 172800 字节后只发一次 `0x12`，没有先刷一张空白图。显色时屏幕内部可能多次变色，需等 BUSY 释放后才能关电或开始下一帧。不同温度、屏幕批次的耗时会变化。参考[同型号的 SPI 调试说明](https://lingflux.com/en/experiments/esp32/esp32-epd037a02-jd7601-hello-agenda-photo/)和[合宙 JD7601 波形说明](https://docs.openluat.com/osapi/core/epd/)。
+
+若只想显示指定照片，请用[直接显示](ALBUM.md#直接显示指定照片)跳过其他编号。串口发 `r` 会强制整刷，即使画面相同也会执行。
+
 ## 首次验收顺序
 
 | 操作 | 预期表现 |
@@ -129,6 +142,7 @@ $python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 - **USB 反复掉线**　若 `uptime_ms` 反复归零且 `reset=9`，表示上一次发生了欠压复位。先检查 USB 供电和线材，换短数据线并直连电脑的可靠供电口。不要关闭欠压保护。热点模式已将发射功率设为 8.5 dBm，优先近距离使用。
 - **白屏且刷新仅约 10 毫秒**　GPIO13 接 DC。此版本 Arduino 核心在 S3 上将 FSPI 的 `MISO=-1` 回退到 GPIO13，务必先初始化 SPI，再设置 DC 输出。排查接线时也检查 CS、CLK 和 MOSI。
 - **一幅图横向重复三次**　确认固件包含按列从下向上的重排。保留原有 `.e6` 文件，直接更新应用即可。
+- **加速后有杂点或错行**　先检查 CLK、SDA 与地线，尽量用短线。若仍异常，将 [User_Setup.h](../src/User_Setup.h) 的 `SpiHz` 改回 `2000000` 并上传应用即可，无需重写图库。
 - **日历频繁闪动**　先看串口的 `frames`。同一次整刷可能闪动多次，实测约 30 秒，计数只增 1。若计数持续增加，网页“刷新设置”可选每 5 分钟或仅手动，保存后查看 `calendar_min`。如果计数反复回到 1，请检查供电和复位原因。详见[日历刷新](ALBUM.md#日历刷新)。
 - **网页预览偏色**　选图后用“原图”看构图和颜色。“墨水屏模拟”近似显示纸面效果，“六色像素”用于检查抖动点。三种视图发送同一份数据。若看不到切换按钮，请先用最新串口链接重新打开页面。
 - **Connecting 超时**　按住 BOOT，按一下 RST 后松开 RST，再松开 BOOT，重试上传。若传输不稳定，可在 ini 将 `upload_speed` 调为 115200。完成后再按 RST。
