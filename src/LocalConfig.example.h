@@ -1,5 +1,8 @@
 #pragma once
 // Copy to LocalConfig.h before editing. Empty SSID starts a private hotspot.
+// Optional overrides for this device only. Empty values use per-board NVS defaults.
+// #define ALBUM_AP_PASSWORD ""  // 8-63 bytes, separate from WifiPassword below
+// #define ALBUM_ACCESS_KEY  ""  // 16 hex digits, the part after # in the control link
 namespace config {
 constexpr char WifiName[] = "";
 constexpr char WifiPassword[] = "";

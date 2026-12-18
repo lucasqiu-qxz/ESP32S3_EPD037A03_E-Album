@@ -6,6 +6,14 @@
 #include "Services.h"
 #include "User_Setup.h"
 
+// Older LocalConfig.h files have no hotspot overrides.
+#ifndef ALBUM_AP_PASSWORD
+#define ALBUM_AP_PASSWORD ""
+#endif
+#ifndef ALBUM_ACCESS_KEY
+#define ALBUM_ACCESS_KEY ""
+#endif
+
 extern const char pageStart[] asm("_binary_tools_album_html_start");
 extern const char pageEnd[] asm("_binary_tools_album_html_end");
 
@@ -18,9 +26,24 @@ Preferences prefs;
 uint16_t webMinutes;
 const Photos *storage;
 char key[17];
-char apPassword[17];
-bool localOnly;
+char apPassword[64];
+bool localOnly, apReady;
 IPAddress lastIp;
+const IPAddress hotspotIp(192, 168, 4, 1);
+
+// Only generated values are written to NVS. Explicit local settings take
+// precedence even when reflashing a board with existing preferences.
+void loadAccess(const char *name, const char *configured, char *out, size_t capacity) {
+  if (*configured) {
+    strlcpy(out, configured, capacity);
+    return;
+  }
+  if (prefs.isKey(name) && prefs.getString(name, out, capacity) &&
+      strlen(out) == 16 && strspn(out, "0123456789abcdef") == 16) return;
+  snprintf(out, capacity, "%08x%08x", esp_random(), esp_random());
+  if (prefs.putString(name, out) != 16)
+    Serial.println("NVS unavailable. Generated access details will change on restart.");
+}
 
 esp_err_t reject(httpd_req_t *req, const char *reason, httpd_err_code_t code = HTTPD_400_BAD_REQUEST) {
   httpd_resp_send_err(req, code, reason);
@@ -143,8 +166,13 @@ void startServer() {
 }  // namespace
 
 void printAccess() {
-  if (localOnly) Serial.printf("AP E-Album password=%s\n", apPassword);
-  else if (WiFi.status() != WL_CONNECTED) {
+  if (localOnly) {
+    if (!apReady) {
+      Serial.println("E-Album hotspot unavailable");
+      return;
+    }
+    Serial.printf("AP E-Album password=%s\n", apPassword);
+  } else if (WiFi.status() != WL_CONNECTED) {
     Serial.println("WiFi connecting...");
     return;
   }
@@ -154,6 +182,11 @@ void printAccess() {
 
 void startServices(const Photos &photos, uint16_t &calendarMinutes) {
   static_assert(config::CalendarMinutes <= 1440, "Bad interval");
+  static_assert(sizeof(ALBUM_AP_PASSWORD) == 1 ||
+                (sizeof(ALBUM_AP_PASSWORD) >= 9 && sizeof(ALBUM_AP_PASSWORD) <= sizeof apPassword),
+                "ALBUM_AP_PASSWORD must be empty or 8-63 bytes");
+  static_assert(sizeof(ALBUM_ACCESS_KEY) == 1 || sizeof(ALBUM_ACCESS_KEY) == sizeof key,
+                "ALBUM_ACCESS_KEY must be empty or 16 hex digits");
   webMinutes = config::CalendarMinutes;
   settings = xQueueCreate(1, sizeof(webMinutes));
   if (prefs.begin("ealbum", false) && prefs.isKey("minutes")) {
@@ -167,12 +200,24 @@ void startServices(const Photos &photos, uint16_t &calendarMinutes) {
   localOnly = !config::WifiName[0];
   WiFi.persistent(false);
   WiFi.mode(localOnly ? WIFI_AP : WIFI_STA);
-  snprintf(key, sizeof key, "%08x%08x", esp_random(), esp_random());
+  loadAccess("webKey", ALBUM_ACCESS_KEY, key, sizeof key);
+  if (strspn(key, "0123456789abcdefABCDEF") != 16) {
+    Serial.println("Invalid ALBUM_ACCESS_KEY. Use exactly 16 hex digits.");
+    WiFi.mode(WIFI_OFF);
+    return;
+  }
   setenv("TZ", config::TimeZone, 1);
   tzset();
   if (localOnly) {
-    snprintf(apPassword, sizeof apPassword, "%08x%08x", esp_random(), esp_random());
-    if (!WiFi.softAP("E-Album", apPassword)) Serial.println("AP failed");
+    loadAccess("apPassword", ALBUM_AP_PASSWORD, apPassword, sizeof apPassword);
+    apReady = WiFi.softAP("E-Album", apPassword) &&
+              WiFi.softAPConfig(hotspotIp, hotspotIp, IPAddress(255, 255, 255, 0)) &&
+              WiFi.softAPIP() == hotspotIp;
+    if (!apReady) {
+      WiFi.mode(WIFI_OFF);
+      Serial.println("E-Album hotspot setup failed");
+      return;
+    }
     // The phone is nearby in hotspot mode. Keep radio peaks down on USB power.
     if (!WiFi.setTxPower(WIFI_POWER_8_5dBm)) Serial.println("AP power unchanged");
   } else {
@@ -183,14 +228,17 @@ void startServices(const Photos &photos, uint16_t &calendarMinutes) {
       Serial.println("Weather task failed");
   }
   if (requests) startServer();
-  printAccess();
+  if (localOnly) Serial.println("E-Album ready at http://192.168.4.1/ (send ? for private link)");
 }
 
 void pollServices(Album &app, Photos &photos, Weather &weather) {
   static uint32_t retry = 0;
   if (!localOnly) {
     if (WiFi.status() == WL_CONNECTED) {
-      if (WiFi.localIP() != lastIp) { lastIp = WiFi.localIP(); printAccess(); }
+      if (WiFi.localIP() != lastIp) {
+        lastIp = WiFi.localIP();
+        Serial.println("WiFi connected (send ? for private link)");
+      }
     } else if (millis() - retry > 30000) {
       WiFi.reconnect();
       retry = millis();

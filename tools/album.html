@@ -205,7 +205,7 @@ async function post(action,photo) {
       method:'POST',body:photo||null,
       headers:{'X-Album-Key':$('key').value.trim(),'X-Action':action,'X-Slot':n,'X-Time':Math.floor(Date.now()/1000)}
     });
-    if(!result.ok) throw Error(result.status===403?'访问码无效，请查看串口的新链接。':await result.text());
+    if(!result.ok) throw Error(result.status===403?'请打开带 # 访问码的完整书签，或在串口发 ? 查看链接。':await result.text());
     $('status').textContent=photo?'已保存 '+n+'，整屏刷新约需 30 秒。':'已接收操作。画面有变化时，整屏刷新约需 30 秒。';
     if(photo&&Number(n)<50) $('slot').value=Number(n)+1;
   } catch(e) { $('status').textContent='发送失败 · '+e.message; }
