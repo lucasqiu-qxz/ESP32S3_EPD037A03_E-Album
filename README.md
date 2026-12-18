@@ -37,7 +37,7 @@
 | --- | --- |
 | [main.cpp](src/main.cpp) / [Album.h](src/Album.h) | 主循环、命令、翻页状态、手势与日历数据模型 |
 | [User_Setup.h](src/User_Setup.h) / [LocalConfig.example.h](src/LocalConfig.example.h) | 引脚、触控方向、本地 Wi-Fi、地点与时区配置 |
-| [Panel.cpp](src/Panel.cpp) / [Touch.cpp](src/Touch.cpp) | JD7601 复位、4 MHz SPI 分块传输、BUSY 等待、休眠与可选触控 |
+| [Panel.cpp](src/Panel.cpp) / [Touch.cpp](src/Touch.cpp) | JD7601 复位、10 MHz SPI 分块传输、BUSY 等待、休眠与可选触控 |
 | [Renderer.cpp](src/Renderer.cpp) / [Artwork.cpp](src/Artwork.cpp) | 六色绘图、中文点阵、日历卡片和内置插画 |
 | [Photos.cpp](src/Photos.cpp) / [tools/album.html](tools/album.html) | LittleFS 图库、浏览器取色和滑动控制 |
 | [Services.cpp](src/Services.cpp) / [Weather.cpp](src/Weather.cpp) | 热点和 Wi-Fi、设备网页、NTP、HTTPS 天气数据 |

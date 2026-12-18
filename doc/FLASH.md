@@ -30,7 +30,7 @@ $pio = "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
 | --- | --- |
 | MCU | ESP32-S3，240 MHz |
 | 存储 | 16 MB Flash、8 MB OPI PSRAM，Arduino 内存布局 `qio_opi` |
-| 显示 | 480 × 720，SPI 模式 0，4 MHz，MSB 优先，整帧 172800 字节 |
+| 显示 | 480 × 720，SPI 模式 0，默认 10 MHz，MSB 优先，整帧 172800 字节 |
 | 烧录和日志 | esptool 460800，串口监视器 115200 |
 | 文件系统 | LittleFS，使用 `spiffs` 分区标签，起点 `0x610000`，大小 `0x9E0000` |
 
@@ -113,12 +113,13 @@ $python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 
 ### 整刷计时
 
-用 `status --wait` 在空闲状态读数。以下为本机同一张 01 号照片的两次实测，时间从驱动开始复位算起，到控制器休眠结束。手机上传、保存文件和准备图像不计入 `frame_ms`。
+用 `status --wait` 在空闲状态读数。以下为本机同一张 01 号照片的实测，时间从驱动开始复位算起，到控制器休眠结束。手机上传、保存文件和准备图像不计入 `frame_ms`。
 
 | 配置 | 传图 `transfer_ms` | 显色 `refresh_ms` | 整帧 `frame_ms` |
 | --- | ---: | ---: | ---: |
 | 2 MHz，分块间有延时 | 旧版未单独计时 | 28745 ms | 29981 ms |
 | 4 MHz，分块间连续传输 | 362 ms | 28744 ms | 29501 ms |
+| 10 MHz，当前默认 | 153 ms | 未单独记录 | 29309 ms |
 
 驱动重排并写完 172800 字节后只发一次 `0x12`，没有先刷一张空白图。显色时屏幕内部可能多次变色，需等 BUSY 释放后才能关电或开始下一帧。不同温度、屏幕批次的耗时会变化。参考[同型号的 SPI 调试说明](https://lingflux.com/en/experiments/esp32/esp32-epd037a02-jd7601-hello-agenda-photo/)和[合宙 JD7601 波形说明](https://docs.openluat.com/osapi/core/epd/)。
 
@@ -144,12 +145,13 @@ $python = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 - **USB 反复掉线**　若 `uptime_ms` 反复归零且 `reset=9`，表示上一次发生了欠压复位。先检查 USB 供电和线材，换短数据线并直连电脑的可靠供电口。不要关闭欠压保护。热点模式已将发射功率设为 8.5 dBm，优先近距离使用。
 - **白屏且刷新仅约 10 毫秒**　GPIO13 接 DC。此版本 Arduino 核心在 S3 上将 FSPI 的 `MISO=-1` 回退到 GPIO13，务必先初始化 SPI，再设置 DC 输出。排查接线时也检查 CS、CLK 和 MOSI。
 - **一幅图横向重复三次**　确认固件包含按列从下向上的重排。保留原有 `.e6` 文件，直接更新应用即可。
-- **加速后有杂点或错行**　先检查 CLK、SDA 与地线，尽量用短线。若仍异常，将 [User_Setup.h](../src/User_Setup.h) 的 `SpiHz` 改回 `2000000` 并上传应用即可，无需重写图库。
+- **加速后有杂点或错行**　先检查 CLK、SDA 与地线，尽量用短线。若仍异常，在 [platformio.ini](../platformio.ini) 的 `[env]` 下，给 `build_flags` 另加一行缩进的 `-D ALBUM_SPI_HZ=4000000`，必要时降为 `2000000`。只需重新上传应用。用串口 `?` 检查 `spi_hz`，再发 `r` 强制重绘。
 - **日历频繁闪动**　先看串口的 `frames`。同一次整刷可能闪动多次，实测约 30 秒，计数只增 1。若计数持续增加，网页“刷新设置”可选每 5 分钟或仅手动，保存后查看 `calendar_min`。如果计数反复回到 1，请检查供电和复位原因。详见[日历刷新](ALBUM.md#日历刷新)。
 - **网页预览偏色**　选图后用“原图”看构图和颜色。“墨水屏模拟”近似显示纸面效果，“六色像素”用于检查抖动点。三种视图发送同一份数据。若看不到切换按钮，请先用最新串口链接重新打开页面。
 - **Connecting 超时**　按住 BOOT，按一下 RST 后松开 RST，再松开 BOOT，重试上传。若传输不稳定，可在 ini 将 `upload_speed` 调为 115200。完成后再按 RST。
 - **PSRAM allocation failed**　核对模组确为 N16R8，查看启动日志中的 PSRAM 容量。不要直接使用默认 N8 板型构建。
-- **BUSY timeout**　断电后先看 GPIO11、3V3、GND，再看 DC、RST、CS、CLK 和 SDA。记录超时的 stage 和串口日志。空闲提示只能说明程序结束了等待，仍需目视确认显色。
+- **No BUSY pulse after DRF**　触发显色后 150 ms 内没有采到忙信号。程序完成关电、休眠后报告 `panel=fault`，本帧不计成功。检查 GPIO11 和 GPIO13 接线后，串口发 `r` 重试。
+- **BUSY timeout**　持续忙超过 60 秒，驱动停发命令。断电后先看 GPIO11、3V3、GND，再看 DC、RST、CS、CLK 和 SDA。记录超时的 stage 和串口日志。排查后用 `r` 重试。
 - **网页打不开**　检查手机留在无互联网的热点或同一局域网，关闭访客隔离，输入完整的 `http://` 地址。若更换过访问码或路由器分配的地址有变化，在串口发 `?` 核对链接。设备未配置 HTTPS，仅在可信局域网内使用，不做公网转发。
 - **时间或温度为空**　核对 Wi-Fi、NTP、DNS、经纬度和能否访问 Open-Meteo。TLS 校验证书需要有效时间，先用手机校时可帮助定位故障。天气首次失败 2 分钟后重试。
 - **LittleFS not mounted**　检查是否已写入匹配分区表的文件系统。已有照片时先确认分区和备份，再考虑重建。

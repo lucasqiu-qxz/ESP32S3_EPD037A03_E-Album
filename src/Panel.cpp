@@ -7,6 +7,9 @@
 
 namespace album {
 namespace {
+// OSPTEK HueLeaf EPD037A02 profile. BUSY can stay high briefly after DRF.
+constexpr uint32_t RefreshAssertMs = 150;
+
 void write(bool data, uint8_t *bytes, size_t size) {
   SPI.beginTransaction(SPISettings(pins::SpiHz, MSBFIRST, SPI_MODE0));
   digitalWrite(pins::Dc, data ? HIGH : LOW);
@@ -106,16 +109,19 @@ void Panel::tick() {
     case Data: wait(Transfer); break;
     case Power: delay(10); command(0x12, 0x00); wait(Refresh); break;
     case Refresh:
-      refreshTime = elapsed;
+      // HIGH is completion only after a LOW. A missing pulse still needs
+      // power-off and sleep, but must never mark the frame as displayed.
+      if (!busyObserved && elapsed < RefreshAssertMs) return;
+      if (busyObserved) refreshTime = elapsed;
       command(0x02, 0x00);
       wait(Off);
       break;
     case Off:
       delay(20);
       command(0x07, 0xA5);
-      stage = Idle;
-      if (!busyObserved) Serial.println("Warning: no BUSY pulse during refresh");
-      Serial.println("EPD idle");
+      stage = busyObserved ? Idle : Fault;
+      if (busyObserved) Serial.println("EPD idle");
+      else Serial.println("No BUSY pulse after DRF. Check wiring, send r to retry.");
       break;
     default: break;
   }

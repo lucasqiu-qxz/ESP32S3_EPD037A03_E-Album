@@ -58,7 +58,7 @@ void MockSPI::writeBytes(uint8_t *p, size_t n) {
 }
 
 // Hold BUSY after the actual DRF write. The clock here is an input to the test.
-static void simulateRefresh(uint32_t lowMs) {
+static void simulateRefresh(uint32_t releaseMs, uint32_t assertMs = 0) {
   small = sent = 0;
   busyHigh = true;
   Panel panel;
@@ -70,30 +70,54 @@ static void simulateRefresh(uint32_t lowMs) {
   }
   assert(small == 6 && transfers[4] == 0x12 && transfers[5] == 0);
   assert(sent == FrameBytes && panel.transferMs() == 60 * 10);
-  if (lowMs) {
+  // A missing pulse must not be accepted as an instant refresh.
+  const uint32_t start = ticks;
+  const uint32_t firstLow = releaseMs ? assertMs : 150;
+  for (uint32_t ms = 1; ms < firstLow; ++ms) {
+    ticks = start + ms;
+    panel.tick();
+    assert(!panel.sawBusy() && !panel.failed() && !panel.ready() && small == 6);
+  }
+  if (releaseMs) {
     busyHigh = false;
-    ticks += 10;
+    ticks = start + (assertMs < 10 ? 10 : assertMs);
     panel.tick();
     assert(panel.sawBusy() && small == 6 && !panel.failed());
-    ticks += lowMs - 10;
+    ticks = start + releaseMs;
     panel.tick();
     assert(small == 6 && !panel.ready());
-    assert(panel.failed() == (lowMs > 60000));
+    assert(panel.failed() == (releaseMs > 60000));
     busyHigh = true;
   } else {
-    ticks += 10;  // no LOW observed at any sample
+    ticks = start + 150;
   }
   panel.tick();
-  if (lowMs > 60000) {
+  if (releaseMs > 60000) {
     assert(panel.failed() && small == 6 && !panel.ready());
     return;
   }
   assert(small == 8 && transfers[6] == 0x02 && transfers[7] == 0);
-  assert(panel.refreshMs() == (lowMs ? lowMs : 10));
+  assert(panel.refreshMs() == releaseMs && !panel.ready());
   ticks += 10;
   panel.tick();
   assert(small == 10 && transfers[8] == 0x07 && transfers[9] == 0xa5);
-  assert(panel.ready() && panel.sawBusy() == (lowMs != 0));
+  if (releaseMs) {
+    assert(panel.ready() && panel.sawBusy() && !panel.failed());
+  } else {
+    assert(panel.failed() && !panel.sawBusy() && !panel.ready());
+    panel.tick();
+    assert(small == 10);
+    small = sent = 0;
+    panel.show(frame);
+    assert(!panel.failed() && !panel.ready() && !panel.sawBusy());
+    for (int i = 0; i < 70 && !panel.ready(); ++i) {
+      busyHigh = small != 6 || panel.sawBusy();
+      ticks += 10;
+      panel.tick();
+    }
+    assert(panel.ready() && panel.sawBusy() && panel.refreshMs() == 20);
+    assert(small == 10 && sent == FrameBytes);
+  }
 }
 
 int main() {
@@ -138,5 +162,9 @@ int main() {
   p.show(frame);
   assert(!p.failed() && !p.ready());
   for (uint32_t ms : {0, 28748, 60000, 60001}) simulateRefresh(ms);
-  puts("PASS: JD7601 DC, commands, 345600 pixels, restart, DRF BUSY 0/28748/60000/60001 ms");
+  for (uint32_t ms : {20, 60, 149, 150}) {
+    ticks = 0xfffffd00;  // wrap during the DRF assertion window
+    simulateRefresh(28748, ms);
+  }
+  puts("PASS: JD7601 DC, commands, 345600 pixels, delayed/missing BUSY, timeout and restart");
 }
