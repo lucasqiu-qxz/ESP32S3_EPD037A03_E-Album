@@ -57,6 +57,45 @@ void MockSPI::writeBytes(uint8_t *p, size_t n) {
   }
 }
 
+// Hold BUSY after the actual DRF write. The clock here is an input to the test.
+static void simulateRefresh(uint32_t lowMs) {
+  small = sent = 0;
+  busyHigh = true;
+  Panel panel;
+  panel.begin();
+  panel.show(frame);
+  for (int i = 0; i < 70 && small < 6; ++i) {
+    ticks += 10;
+    panel.tick();
+  }
+  assert(small == 6 && transfers[4] == 0x12 && transfers[5] == 0);
+  assert(sent == FrameBytes && panel.transferMs() == 60 * 10);
+  if (lowMs) {
+    busyHigh = false;
+    ticks += 10;
+    panel.tick();
+    assert(panel.sawBusy() && small == 6 && !panel.failed());
+    ticks += lowMs - 10;
+    panel.tick();
+    assert(small == 6 && !panel.ready());
+    assert(panel.failed() == (lowMs > 60000));
+    busyHigh = true;
+  } else {
+    ticks += 10;  // no LOW observed at any sample
+  }
+  panel.tick();
+  if (lowMs > 60000) {
+    assert(panel.failed() && small == 6 && !panel.ready());
+    return;
+  }
+  assert(small == 8 && transfers[6] == 0x02 && transfers[7] == 0);
+  assert(panel.refreshMs() == (lowMs ? lowMs : 10));
+  ticks += 10;
+  panel.tick();
+  assert(small == 10 && transfers[8] == 0x07 && transfers[9] == 0xa5);
+  assert(panel.ready() && panel.sawBusy() == (lowMs != 0));
+}
+
 int main() {
   const uint8_t palette[] = {0, 1, 2, 3, 5, 6};
   uint32_t seed = 7;
@@ -98,5 +137,6 @@ int main() {
   assert(p.failed() && !p.ready());
   p.show(frame);
   assert(!p.failed() && !p.ready());
-  puts("PASS: JD7601 DC, commands, 345600 pixels in scan order, BUSY timeout and restart");
+  for (uint32_t ms : {0, 28748, 60000, 60001}) simulateRefresh(ms);
+  puts("PASS: JD7601 DC, commands, 345600 pixels, restart, DRF BUSY 0/28748/60000/60001 ms");
 }
