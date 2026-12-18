@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="760" viewBox="0 0 1080 760">
+<title>ESP32-S3 N16R8 and EPD037A02, front view</title>
+<rect width="1080" height="760" rx="22" fill="#f4f6f3"/>
+<g font-family="Arial, sans-serif" font-size="16" fill="#152e32">
+<g font-weight="bold" font-size="23">
+  <text x="34" y="45">01   ESP32-S3   /   N16R8</text>
+  <text x="462" y="45">02   EPD037A02   /   SPI</text>
+</g>
+<rect x="165" y="92" width="216" height="600" rx="9" fill="#1d363a"/>
+<rect x="232" y="64" width="104" height="55" rx="3" fill="#132628"/>
+<rect x="242" y="121" width="116" height="146" rx="6" fill="#c3d1ce"/>
+<g text-anchor="middle">
+  <text x="284" y="96" fill="white" font-size="13">ANT</text>
+  <text x="300" y="190">ESP32-S3</text>
+  <text x="300" y="214">N16R8</text>
+  <rect x="269" y="314" width="71" height="36" rx="5" fill="#dde1de"/>
+  <text x="304" y="338">RST</text>
+  <rect x="269" y="377" width="71" height="36" rx="5" fill="#dde1de"/>
+  <text x="304" y="401">BOOT</text>
+  <rect x="207" y="644" width="72" height="58" rx="5" fill="#c3d1ce"/>
+  <rect x="293" y="644" width="72" height="58" rx="5" fill="#fec54c"/>
+  <text x="243" y="678">USB</text>
+  <text x="329" y="678" font-weight="bold">COM</text>
+  <text x="329" y="731">↑  PC</text>
+</g>
+<g transform="translate(0 116)">
+  <circle cx="184" r="6" fill="#c42828" stroke="#fff"/>
+  <text x="200" y="5" fill="white">3V3</text>
+  <path d="M102 0H176" stroke="#c42828" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#c42828">3V3</text>
+</g>
+<g transform="translate(0 140)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">3V3</text>
+</g>
+<g transform="translate(0 164)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">RST</text>
+</g>
+<g transform="translate(0 188)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">4</text>
+</g>
+<g transform="translate(0 212)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">5</text>
+</g>
+<g transform="translate(0 236)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">6</text>
+</g>
+<g transform="translate(0 260)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">7</text>
+</g>
+<g transform="translate(0 284)">
+  <circle cx="184" r="6" fill="#ab337a" stroke="#fff"/>
+  <text x="200" y="5" fill="white">15</text>
+  <path d="M102 0H176" stroke="#ab337a" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#ab337a">SDA</text>
+</g>
+<g transform="translate(0 308)">
+  <circle cx="184" r="6" fill="#147046" stroke="#fff"/>
+  <text x="200" y="5" fill="white">16</text>
+  <path d="M102 0H176" stroke="#147046" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#147046">CLK</text>
+</g>
+<g transform="translate(0 332)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">17</text>
+</g>
+<g transform="translate(0 356)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">18</text>
+</g>
+<g transform="translate(0 380)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">8</text>
+</g>
+<g transform="translate(0 404)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">3</text>
+</g>
+<g transform="translate(0 428)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">46</text>
+</g>
+<g transform="translate(0 452)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">9</text>
+</g>
+<g transform="translate(0 476)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">10</text>
+</g>
+<g transform="translate(0 500)">
+  <circle cx="184" r="6" fill="#6153ad" stroke="#fff"/>
+  <text x="200" y="5" fill="white">11</text>
+  <path d="M102 0H176" stroke="#6153ad" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#6153ad">BUSY</text>
+</g>
+<g transform="translate(0 524)">
+  <circle cx="184" r="6" fill="#0a7c87" stroke="#fff"/>
+  <text x="200" y="5" fill="white">12</text>
+  <path d="M102 0H176" stroke="#0a7c87" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#0a7c87">CS</text>
+</g>
+<g transform="translate(0 548)">
+  <circle cx="184" r="6" fill="#1566b5" stroke="#fff"/>
+  <text x="200" y="5" fill="white">13</text>
+  <path d="M102 0H176" stroke="#1566b5" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#1566b5">DC</text>
+</g>
+<g transform="translate(0 572)">
+  <circle cx="184" r="6" fill="#a64e13" stroke="#fff"/>
+  <text x="200" y="5" fill="white">14</text>
+  <path d="M102 0H176" stroke="#a64e13" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#a64e13">RST</text>
+</g>
+<g transform="translate(0 596)">
+  <circle cx="184" r="6" fill="#aaa" stroke="#fff"/>
+  <text x="200" y="5" fill="#b9c4c6">5Vin</text>
+</g>
+<g transform="translate(0 620)">
+  <circle cx="184" r="6" fill="#242d37" stroke="#fff"/>
+  <text x="200" y="5" fill="white">GND</text>
+  <path d="M102 0H176" stroke="#242d37" stroke-width="3"/>
+  <text x="92" y="6" text-anchor="end" font-weight="bold" fill="#242d37">GND</text>
+</g>
+<rect x="449" y="193" width="589" height="450" rx="14" fill="#1d363a"/>
+<rect x="474" y="271" width="539" height="349" rx="7" fill="#ecede5"/>
+<g text-anchor="middle">
+  <text x="742" y="91">ESP32-S3   /   GPIO</text>
+<g transform="translate(526 0)">
+  <text y="135" fill="#6153ad" font-size="21" font-weight="bold">11</text>
+  <path d="M0 148V210" stroke="#6153ad" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#6153ad" stroke="white"/>
+  <text y="242" fill="white">BUSY</text>
+</g>
+<g transform="translate(588 0)">
+  <text y="135" fill="#0a7c87" font-size="21" font-weight="bold">12</text>
+  <path d="M0 148V210" stroke="#0a7c87" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#0a7c87" stroke="white"/>
+  <text y="242" fill="white">CS</text>
+</g>
+<g transform="translate(650 0)">
+  <text y="135" fill="#1566b5" font-size="21" font-weight="bold">13</text>
+  <path d="M0 148V210" stroke="#1566b5" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#1566b5" stroke="white"/>
+  <text y="242" fill="white">DC</text>
+</g>
+<g transform="translate(712 0)">
+  <text y="135" fill="#a64e13" font-size="21" font-weight="bold">14</text>
+  <path d="M0 148V210" stroke="#a64e13" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#a64e13" stroke="white"/>
+  <text y="242" fill="white">RST</text>
+</g>
+<g transform="translate(774 0)">
+  <text y="135" fill="#ab337a" font-size="21" font-weight="bold">15</text>
+  <path d="M0 148V210" stroke="#ab337a" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#ab337a" stroke="white"/>
+  <text y="242" fill="white">SDA</text>
+</g>
+<g transform="translate(836 0)">
+  <text y="135" fill="#147046" font-size="21" font-weight="bold">16</text>
+  <path d="M0 148V210" stroke="#147046" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#147046" stroke="white"/>
+  <text y="242" fill="white">CLK</text>
+</g>
+<g transform="translate(898 0)">
+  <text y="135" fill="#c42828" font-size="21" font-weight="bold">3V3</text>
+  <path d="M0 148V210" stroke="#c42828" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#c42828" stroke="white"/>
+  <text y="242" fill="white">3V3</text>
+</g>
+<g transform="translate(960 0)">
+  <text y="135" fill="#242d37" font-size="21" font-weight="bold">GND</text>
+  <path d="M0 148V210" stroke="#242d37" stroke-width="4"/>
+  <circle cy="211" r="7" fill="#242d37" stroke="white"/>
+  <text y="242" fill="white">GND</text>
+</g>
+  <text x="997" y="222" fill="#fff">▲</text>
+  <text x="997" y="243" fill="#fff">UP</text>
+  <text x="743" y="428" font-size="30">EPD037A02</text>
+  <text x="743" y="464" font-size="19">E6    ·    480 × 720</text>
+  <text x="743" y="682" font-size="18">3.3 V ONLY    ·    SDA = SPI MOSI    ·    RST = GPIO14</text>
+  <text x="743" y="722" fill="#486264">Front views   /   Pin labels, not to scale</text>
+</g>
+</g>
+</svg>

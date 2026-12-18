@@ -1,0 +1,83 @@
+// Standalone regression tests. Run from the project root, see doc/FLASH.md.
+#include "Album.h"
+#include "Renderer.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+using namespace album;
+static uint8_t frame[FrameBytes], original[FrameBytes];
+
+void capture(const char *name) {
+  assert(validPixels(frame, FrameBytes));
+  FILE *f = fopen(name, "wb");
+  assert(f);
+  assert(fwrite(frame, 1, FrameBytes, f) == FrameBytes);
+  fclose(f);
+}
+
+int main() {
+  static_assert(FrameBytes == 172800, "panel geometry");
+  Album app;
+  app.apply(Action::Previous);
+  assert(app.index == 1);
+  app.apply(Action::Next);
+  assert(app.index == 0);
+  app.apply(Action::Calendar);
+  assert(app.page == Page::Calendar);
+  app.apply(Action::Photo);
+  assert(app.page == Page::Photo && app.index == 0);
+  app.dirty = false;
+  app.count = 1;
+  app.apply(Action::Next);
+  assert(!app.dirty && app.index == 0);
+  Gesture g;
+  auto swipe = [&g](int x, int y, int ms, int fingers = 1) {
+    uint32_t start = 0xffffffc0u;
+    assert(g.sample(1, 120, 120, start, 48) == Action::None);
+    g.sample(fingers, 120+x, 120+y, start+20, 48);
+    return g.sample(0, 0, 0, start+ms, 48);
+  };
+  assert(swipe(-80, 4, 300) == Action::Next);
+  assert(swipe(80, -9, 300) == Action::Previous);
+  assert(swipe(0, -90, 300) == Action::Calendar);
+  assert(swipe(0, 90, 300) == Action::Photo);
+  assert(swipe(45, 0, 300) == Action::None);
+  assert(swipe(-90, 90, 300) == Action::None);
+  assert(swipe(-90, 0, 1300) == Action::None);
+  assert(swipe(90, 0, 300, 2) == Action::None);
+
+  for (int i = 0; i < 256; ++i) {
+    uint8_t pair = i;
+    auto valid = [](int v) { return v <= 6 && v != 4; };
+    assert(validPixels(&pair, 1) == (valid(i >> 4) && valid(i & 15)));
+  }
+  Renderer renderer(frame);
+  renderer.bars();
+  const uint8_t bars[] = {0x00,0x11,0x22,0x33,0x55,0x66};
+  for (size_t i = 0; i < FrameBytes; ++i) assert(frame[i] == bars[i/(FrameBytes/6)]);
+  renderer.poster(1);
+  capture(".pio/night.e6");
+  renderer.poster(0);
+  capture(".pio/poster.e6");
+  memcpy(original, frame, FrameBytes);
+  renderer.rotate180();
+  assert(memcmp(frame, original, FrameBytes) != 0);
+  renderer.rotate180();
+  assert(memcmp(frame, original, FrameBytes) == 0);
+  Calendar m;
+  m.city = "深圳";
+  renderer.calendar(m);
+  capture(".pio/offline.e6");
+  m.year = 2026; m.month = 12; m.day = 18; m.weekday = 5;
+  m.hour = 10; m.minute = 28;
+  m.weather.temperature = 25; m.weather.code = 0;
+  assert(m.weather.valid(100) && !m.weather.valid(3600000));
+  m.agenda[0] = "会议 10:00"; m.agenda[1] = "出发 14:00";
+  m.battery = 85; m.steps = 2368; m.air = "良好";
+  renderer.calendar(m);
+  capture(".pio/calendar.e6");
+  for (int y = 178; y < 402; ++y)
+    assert(memcmp(frame + y*240+7, original + y*240+7, 226) == 0);
+  puts("PASS: navigation, gestures, palette, rotation, weather, calendar and posters");
+}

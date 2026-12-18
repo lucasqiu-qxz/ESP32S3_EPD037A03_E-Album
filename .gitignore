@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+image/
+data/*
+!data/README.txt
+photos/
+src/LocalConfig.h
+__pycache__/
+*.log
+*.e6
+*.bin
+.env
